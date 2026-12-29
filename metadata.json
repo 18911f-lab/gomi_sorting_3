@@ -1,0 +1,6 @@
+{
+  "name": "分別ダンク DX",
+  "description": "猫の選手になってゴミを正しく分別し、可燃・資源ゴールへ豪快にダンクする3Dアーケードアクションゲーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

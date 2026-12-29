@@ -125,24 +125,24 @@ export function CatEditorModal({
         }}
       >
         <div
-          className="absolute left-4 right-4 flex items-center justify-between gap-2 pointer-events-none"
-          style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
+          className="absolute left-3 right-3 sm:left-4 sm:right-4 flex items-center justify-between gap-2 pointer-events-none"
+          style={{ top: 'calc(10px + env(safe-area-inset-top, 0px))' }}
         >
-          <div style={{ textShadow: '0 2px 10px rgba(0,0,0,0.85)' }}>
-            <div className="text-[11px] font-bold tracking-widest text-amber-300">
+          <div style={{ textShadow: '0 2px 10px rgba(0,0,0,0.85)' }} className="min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-bold tracking-widest text-amber-300 leading-tight">
               CAT SELECT &amp; MAKE
             </div>
-            <div className="text-xl sm:text-2xl font-black text-white leading-tight">
+            <div className="text-[15px] sm:text-2xl font-black text-white leading-tight break-words">
               {getCatDisplayName(config)}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto shrink-0">
             <button
               type="button"
               onClick={() => setWide((w) => !w)}
               aria-label={wide ? '近くで見る' : '引きで見る'}
-              className="px-2.5 h-9 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 text-sky-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="px-2 h-8 sm:px-2.5 sm:h-9 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 text-sky-300 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               {wide ? (
                 <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
@@ -155,7 +155,7 @@ export function CatEditorModal({
               type="button"
               onClick={() => setPanelHidden((h) => !h)}
               aria-label={panelHidden ? 'パネルを表示' : 'パネルを隠す'}
-              className="px-2.5 h-9 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 text-slate-100 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="px-2 h-8 sm:px-2.5 sm:h-9 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 text-slate-100 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               {panelHidden ? (
                 <Eye className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
@@ -182,7 +182,7 @@ export function CatEditorModal({
               type="button"
               onClick={handleClose}
               aria-label="閉じる"
-              className="w-9 h-9 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -225,12 +225,12 @@ export function CatEditorModal({
       ) : (
       /* Bottom customization sheet leaving the upper-center live 3D cat clear */
       <div
-        className="pointer-events-auto w-full max-w-xl mx-auto rounded-t-2xl sm:rounded-2xl sm:mb-4 border border-white/15 bg-[#08131f]/94 shadow-2xl px-4 pt-3 pb-4"
-        style={{ paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }}
+        className="pointer-events-auto w-full max-w-xl mx-auto rounded-t-2xl sm:rounded-2xl sm:mb-4 border border-white/15 bg-[#08131f]/94 shadow-2xl px-3 pt-2 pb-2.5 sm:px-4 sm:pt-3 sm:pb-4"
+        style={{ paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}
       >
         {/* Tab bar */}
         <div
-          className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-900/90 border border-white/10 mb-3"
+          className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-900/90 border border-white/10 mb-2 sm:mb-3"
           role="tablist"
           aria-label="キャラメイク項目"
         >
@@ -242,7 +242,7 @@ export function CatEditorModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(t.key)}
-                className={`py-1.5 px-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`py-1.5 px-1 sm:px-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'bg-amber-400 text-slate-950'
                     : 'text-slate-300 hover:text-white hover:bg-white/5'
@@ -255,7 +255,7 @@ export function CatEditorModal({
         </div>
 
         {/* Tab content */}
-        <div className="min-h-[156px] max-h-[30vh] overflow-y-auto space-y-3 pr-0.5">
+        <div className="min-h-[118px] max-h-[26vh] sm:min-h-[156px] sm:max-h-[30vh] overflow-y-auto space-y-2.5 sm:space-y-3 pr-0.5">
           {tab === 'preset' && (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {CAT_PRESETS.map((p) => {
@@ -373,7 +373,7 @@ export function CatEditorModal({
                         key={c.id}
                         type="button"
                         onClick={() => patch({ coatId: c.id })}
-                        className={`py-1.5 px-2 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                        className={`py-1.5 px-1 sm:px-2 rounded-lg border text-[11px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-1.5 cursor-pointer ${
                           active
                             ? 'border-amber-300 bg-amber-400/20 text-white'
                             : 'border-white/10 bg-slate-900/80 text-slate-300 hover:bg-slate-800'
@@ -383,7 +383,7 @@ export function CatEditorModal({
                           className="w-4 h-4 rounded-full shrink-0 border border-white/50"
                           style={{ backgroundColor: c.swatch }}
                         />
-                        <span className="truncate">{c.label}</span>
+                        <span className="whitespace-nowrap">{c.label}</span>
                       </button>
                     );
                   })}

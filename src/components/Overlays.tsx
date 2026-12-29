@@ -385,19 +385,24 @@ export function TitleOverlay({
                     type="button"
                     tabIndex={isDojoSide ? -1 : 0}
                     onClick={onOpenCatEditor}
-                    className="py-3.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:translate-y-0.5 text-white border border-white/15 font-bold text-xs sm:text-sm flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#0f172a] transition-all cursor-pointer whitespace-nowrap min-w-[104px] max-w-[148px]"
+                    className="py-2.5 px-2.5 sm:px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:translate-y-0.5 text-white border border-white/15 font-bold flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#0f172a] transition-all cursor-pointer min-w-[104px] max-w-[172px] shrink"
                   >
-                    <Cat className="w-4 h-4 text-amber-300 mb-0.5" aria-hidden="true" />
-                    <span className="truncate max-w-full">選手: {displayName} ▸</span>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-amber-300/90 font-bold leading-none mb-0.5 whitespace-nowrap">
+                      <Cat className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                      選手 ▸
+                    </span>
+                    <span className="text-[11px] sm:text-xs font-black text-white text-center leading-tight max-w-full break-words line-clamp-2">
+                      {displayName}
+                    </span>
                   </button>
                   <button
                     data-tour="start"
                     type="button"
                     tabIndex={isDojoSide ? -1 : 0}
                     onClick={onStart}
-                    className="flex-1 py-3.5 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-0.5 text-slate-950 font-black text-lg tracking-wide flex items-center justify-center gap-2 shadow-[0_5px_0_#92400e] transition-all cursor-pointer whitespace-nowrap"
+                    className="flex-1 py-3.5 px-4 sm:px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-0.5 text-slate-950 font-black text-base sm:text-lg tracking-wide flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_5px_0_#92400e] transition-all cursor-pointer whitespace-nowrap"
                   >
-                    <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+                    <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
                     試合スタート
                   </button>
                 </div>
@@ -522,18 +527,23 @@ export function TitleOverlay({
                     type="button"
                     tabIndex={isDojoSide ? 0 : -1}
                     onClick={onOpenCatEditor}
-                    className="py-3.5 px-3.5 rounded-xl bg-[#2a1d16] hover:bg-[#3a281e] active:translate-y-0.5 text-[#faf2de] border border-[#c89e4b]/50 font-wa font-bold text-xs sm:text-sm flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#140b07] transition-all cursor-pointer whitespace-nowrap min-w-[104px] max-w-[148px]"
+                    className="py-2.5 px-2.5 sm:px-3.5 rounded-xl bg-[#2a1d16] hover:bg-[#3a281e] active:translate-y-0.5 text-[#faf2de] border border-[#c89e4b]/50 font-wa font-bold flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#140b07] transition-all cursor-pointer min-w-[104px] max-w-[172px] shrink"
                   >
-                    <Cat className="w-4 h-4 text-[#f3d98b] mb-0.5" aria-hidden="true" />
-                    <span className="truncate max-w-full">選手: {displayName} ▸</span>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-[#f3d98b] font-bold leading-none mb-0.5 whitespace-nowrap">
+                      <Cat className="w-3.5 h-3.5 text-[#f3d98b] shrink-0" aria-hidden="true" />
+                      選手 ▸
+                    </span>
+                    <span className="text-[11px] sm:text-xs font-black text-[#faf2de] text-center leading-tight max-w-full break-words line-clamp-2">
+                      {displayName}
+                    </span>
                   </button>
                   <button
                     type="button"
                     tabIndex={isDojoSide ? 0 : -1}
                     onClick={onStart}
-                    className="flex-1 py-3.5 px-6 rounded-xl bg-[#b83227] hover:bg-[#cc3c30] active:translate-y-0.5 border border-[#e5c46c] text-[#faf2de] font-wa font-black text-lg tracking-wider flex items-center justify-center gap-2 shadow-[0_5px_0_#591712] transition-all cursor-pointer whitespace-nowrap"
+                    className="flex-1 py-3.5 px-4 sm:px-6 rounded-xl bg-[#b83227] hover:bg-[#cc3c30] active:translate-y-0.5 border border-[#e5c46c] text-[#faf2de] font-wa font-black text-base sm:text-lg tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_5px_0_#591712] transition-all cursor-pointer whitespace-nowrap"
                   >
-                    <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+                    <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
                     道場へ入る
                   </button>
                 </div>

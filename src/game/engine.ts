@@ -1025,6 +1025,7 @@ export class TrashDunkEngine {
       this.squashY = 0.86;
       this.squashVel = 4.2;
     }
+    this.syncEnvironmentVisibility();
   }
 
   public setPreviewCamera(wide: boolean, panelHidden: boolean) {
@@ -2423,18 +2424,26 @@ export class TrashDunkEngine {
 
     if (this.phase === 'title') {
       if (this.previewMode) {
-        // Adapt camera framing cleanly so the entire cat (ears/hat/cape/tail) stays visible!
+        // Adapt camera framing cleanly so the entire cat (ears/hat/cape/tail) stays visible on desktop AND portrait phones!
+        const isPortrait = this.camera.aspect < 0.95;
+        const portraitDistMul = isPortrait
+          ? THREE.MathUtils.clamp(0.95 / Math.max(0.45, this.camera.aspect), 1.08, 1.75)
+          : 1.0;
         if (this.previewPanelHidden) {
-          const dist = this.previewWide ? 7.2 : 4.6;
+          const dist = (this.previewWide ? 7.2 : 4.6) * portraitDistMul;
           wantCam.set(0, this.previewWide ? 2.65 : 1.9, 3.2 + dist);
           wantLook.set(0, 0.55, 3.2);
           targetFov = this.previewWide ? 50 : 46;
         } else {
           // Shift look target down so the cat sits clearly in the upper viewport above the sheet
-          const dist = this.previewWide ? 7.4 : 5.4;
-          wantCam.set(0, this.previewWide ? 3.1 : 2.25, 3.2 + dist);
-          wantLook.set(0, this.previewWide ? -1.15 : -0.45, 3.2);
-          targetFov = this.previewWide ? 50 : 48;
+          const dist = (this.previewWide ? 7.4 : 5.4) * (isPortrait ? portraitDistMul * 0.92 : 1.0);
+          wantCam.set(0, (this.previewWide ? 3.1 : 2.25) + (isPortrait ? 0.35 : 0), 3.2 + dist);
+          wantLook.set(
+            0,
+            this.previewWide ? (isPortrait ? -1.45 : -1.15) : isPortrait ? -0.9 : -0.45,
+            3.2,
+          );
+          targetFov = this.previewWide ? (isPortrait ? 52 : 50) : isPortrait ? 50 : 48;
         }
         const breath = Math.sin(this.elapsed * 2.6);
         poseSquash = 1.0 + breath * 0.04;

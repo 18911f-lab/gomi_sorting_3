@@ -58,55 +58,55 @@ export function PracticeQuizOverlay({
 
       {/* Top hanging wooden plaque (木札) prompt — slams into center then glides cleanly to top */}
       <div
-        className="fixed inset-x-0 z-20 flex flex-col items-center px-3 pointer-events-none"
-        style={{ top: 'calc(58px + env(safe-area-inset-top, 0px))' }}
+        className="fixed inset-x-0 z-20 flex flex-col items-center px-2.5 sm:px-3 pointer-events-none"
+        style={{ top: 'calc(44px + env(safe-area-inset-top, 0px))' }}
       >
         <div
           key={shouldSlam ? `slam-${slamKey}` : 'static-plaque'}
           data-dojo-tour="plaque"
-          className={`${shouldSlam ? 'dojo-prompt-slam pointer-events-none ' : 'pointer-events-auto '}relative wa-plaque w-full max-w-md sm:max-w-lg rounded-md border-2 border-[#c89e4b]/80 px-4 py-2.5 sm:px-5 sm:py-3 text-center`}
+          className={`${shouldSlam ? 'dojo-prompt-slam pointer-events-none ' : 'pointer-events-auto '}relative wa-plaque w-full max-w-[272px] sm:max-w-lg rounded-md border-2 border-[#c89e4b]/80 px-2.5 py-1 sm:px-5 sm:py-3 text-center`}
         >
           {/* Traditional gold-leaf corner rivets */}
-          <span className="absolute top-1.5 left-1.5 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
-          <span className="absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
-          <span className="absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
+          <span className="absolute top-1 left-1 sm:top-1.5 sm:left-1.5 w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
+          <span className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
+          <span className="absolute bottom-1 left-1 sm:bottom-1.5 sm:left-1.5 w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
+          <span className="absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45 bg-[#e5c46c]/80" aria-hidden="true" />
 
           {/* Small decorative header line */}
-          <div className="flex items-center justify-center gap-2 text-[11px] font-wa font-bold tracking-[0.18em] text-[#e5c46c]">
-            <span className="w-5 h-px bg-[#c89e4b]/60" aria-hidden="true" />
-            <span>第{room}の間</span>
+          <div className="flex items-center justify-center gap-1 sm:gap-2 text-[9px] sm:text-[11px] font-wa font-bold tracking-[0.1em] sm:tracking-[0.18em] text-[#e5c46c] leading-none whitespace-nowrap">
+            <span className="w-2.5 sm:w-5 h-px bg-[#c89e4b]/60 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">第{room}の間</span>
             <span>·</span>
-            <span>お題</span>
+            <span className="whitespace-nowrap">お題</span>
             {streak >= 2 && (
               <>
                 <span>·</span>
-                <span className="text-[#f09b7e]">{streak}連破</span>
+                <span className="text-[#f09b7e] whitespace-nowrap">{streak}連破</span>
               </>
             )}
-            <span className="w-5 h-px bg-[#c89e4b]/60" aria-hidden="true" />
+            <span className="w-2.5 sm:w-5 h-px bg-[#c89e4b]/60 shrink-0" aria-hidden="true" />
           </div>
 
           {/* Item name in crisp washi-cream Mincho typography */}
           <div
-            className="font-wa text-xl sm:text-3xl font-extrabold text-[#faf2de] leading-snug tracking-wide mt-0.5 truncate"
+            className="font-wa text-[15px] sm:text-3xl font-extrabold text-[#faf2de] leading-tight sm:leading-snug tracking-wide mt-0.5 truncate"
             style={{ textShadow: '0 2px 6px rgba(0,0,0,0.8)' }}
           >
-            {isGold && <span className="text-[#f0d078] mr-1.5">黄金</span>}
+            {isGold && <span className="text-[#f0d078] mr-1">黄金</span>}
             {itemName}
           </div>
 
           {/* Quiz call-to-action + animated bamboo ruler */}
           {stage === 'quiz' && (
             <>
-              <div className="mt-1 flex items-center justify-center gap-2 text-xs sm:text-sm font-brush tracking-[0.14em] text-[#f0d078]">
+              <div className="hidden sm:flex mt-1 items-center justify-center gap-2 text-sm font-brush tracking-[0.14em] text-[#f0d078] leading-tight">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#b83227]" aria-hidden="true" />
                 正解の障子を選べ！
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#b83227]" aria-hidden="true" />
               </div>
               <div
                 data-dojo-tour="ruler"
-                className="mt-2 pt-2 border-t border-[#c89e4b]/30 flex justify-center"
+                className="mt-1 pt-1 sm:mt-2 sm:pt-2 border-t border-[#c89e4b]/30 flex justify-center"
               >
                 <RulerMeasureUI
                   variant="dojo"
@@ -120,7 +120,7 @@ export function PracticeQuizOverlay({
 
           {/* Compact result explanation anchored cleanly right inside the top plaque (cat remains clear) */}
           {stage === 'result' && result && (
-            <div className="mt-2.5 pt-2.5 border-t border-[#c89e4b]/35 text-left flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+            <div className="mt-1.5 pt-1.5 sm:mt-2.5 sm:pt-2.5 border-t border-[#c89e4b]/35 text-left flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-2.5">
               <div className="min-w-0 flex items-start gap-2">
                 {result.isCorrect ? (
                   <CheckCircle2 className="w-5 h-5 text-[#7ad096] shrink-0 mt-0.5" aria-hidden="true" />

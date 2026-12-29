@@ -105,22 +105,22 @@ export function DojoCodexModal({ onClose, onTitleChange }: DojoCodexModalProps) 
           </div>
 
           {/* Compact stats bar */}
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center rounded border border-[#c89e4b]/25 bg-black/25 py-1.5 px-2 font-wa text-[11px]">
-            <div>
-              <span className="text-[#efe3c8]/65 mr-1">図鑑制覇</span>
-              <span className="font-extrabold text-[#f3d98b] tabular-nums">
+          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2 text-center rounded border border-[#c89e4b]/25 bg-black/25 py-1.5 px-1.5 sm:px-2 font-wa text-[10px] sm:text-[11px]">
+            <div className="flex flex-col sm:block leading-tight">
+              <span className="text-[#efe3c8]/65 sm:mr-1 whitespace-nowrap">図鑑制覇</span>
+              <span className="font-extrabold text-[#f3d98b] tabular-nums whitespace-nowrap">
                 {codex.masteredItemIds.length}/{SHIBUYA_META.totalItems}
               </span>
             </div>
-            <div>
-              <span className="text-[#efe3c8]/65 mr-1">最高到達</span>
-              <span className="font-extrabold text-[#f3d98b] tabular-nums">
+            <div className="flex flex-col sm:block leading-tight">
+              <span className="text-[#efe3c8]/65 sm:mr-1 whitespace-nowrap">最高到達</span>
+              <span className="font-extrabold text-[#f3d98b] tabular-nums whitespace-nowrap">
                 第{codex.maxShojiRoom}の間
               </span>
             </div>
-            <div>
-              <span className="text-[#efe3c8]/65 mr-1">道場連破</span>
-              <span className="font-extrabold text-[#f3d98b] tabular-nums">
+            <div className="flex flex-col sm:block leading-tight">
+              <span className="text-[#efe3c8]/65 sm:mr-1 whitespace-nowrap">道場連破</span>
+              <span className="font-extrabold text-[#f3d98b] tabular-nums whitespace-nowrap">
                 {codex.maxPracticeStreak}連続
               </span>
             </div>

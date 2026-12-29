@@ -375,9 +375,58 @@ function drawCatFace(
     ctx.beginPath();
     ctx.arc(333, 117, 4.5, 0, Math.PI * 2);
     ctx.fill();
+  } else if (faceStyle === 'sparkle') {
+    // Double-ring ◎ω◎ sparkle eyes clearly visible on ALL coats (not just black cat!)
+    const drawSparkleEye = (cx: number, cy: number) => {
+      if (customEyeHex) {
+        // Golden/custom iris cats (e.g. kuro): outer iris + crisp inner ring + dark pupil
+        ctx.fillStyle = eyeCol;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 27, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fffbeb';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 20, 21, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 11.5, 13.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Standard coats: dark outer ring + bright cream ring + dark center pupil = crisp ◎
+        ctx.fillStyle = lineCol;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 27, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fffdf7';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 19.5, 20.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = lineCol;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 11.5, 12.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glossy twin catchlights
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx - 7, cy - 9, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx + 8, cy + 9, 4.0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawSparkleEye(174, 114);
+    drawSparkleEye(338, 114);
   } else {
-    const big = faceStyle === 'sparkle' || expr === 'dash';
-    const rx = faceStyle === 'sparkle' ? 23 : 18;
+    const big = expr === 'dash';
+    const rx = big ? 21 : 18;
     const ry = big ? 25 : 21;
     ctx.beginPath();
     ctx.ellipse(174, 114, rx, ry, 0, 0, Math.PI * 2);
@@ -400,10 +449,10 @@ function drawCatFace(
     // Glossy catchlights
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(167, 104, faceStyle === 'sparkle' ? 8.5 : 6.5, 0, Math.PI * 2);
+    ctx.arc(167, 104, 6.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(331, 104, faceStyle === 'sparkle' ? 8.5 : 6.5, 0, Math.PI * 2);
+    ctx.arc(331, 104, 6.5, 0, Math.PI * 2);
     ctx.fill();
     if (big) {
       ctx.beginPath();
@@ -549,16 +598,43 @@ function buildTailMesh(
   tail.position.set(0, 0.32, -1.04);
 
   if (style === 'long') {
-    const seg1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.56, 8, 14), tailMat);
-    seg1.position.set(0, 0.2, -0.26);
-    seg1.rotation.x = -0.98;
-    seg1.castShadow = castShadow;
-    tail.add(seg1);
-    const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.36, 8, 12), tailMat);
-    tip.position.set(0, 0.52, -0.48);
-    tip.rotation.x = -0.35;
-    tip.castShadow = castShadow;
-    tail.add(tip);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.04, 0.14),
+      new THREE.Vector3(0, 0.04, -0.18),
+      new THREE.Vector3(0, 0.25, -0.44),
+      new THREE.Vector3(0, 0.54, -0.52),
+      new THREE.Vector3(0, 0.74, -0.40),
+    ]);
+    const tubularSegs = 24;
+    const radialSegs = 14;
+    const baseRadius = 0.095;
+    const geo = new THREE.TubeGeometry(curve, tubularSegs, baseRadius, radialSegs, false);
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    for (let i = 0; i <= tubularSegs; i++) {
+      const u = i / tubularSegs;
+      curve.getPointAt(u, c);
+      const taper = 1.0 - 0.24 * Math.pow(u, 1.3);
+      for (let j = 0; j <= radialSegs; j++) {
+        const idx = i * (radialSegs + 1) + j;
+        v.fromBufferAttribute(pos, idx).sub(c).multiplyScalar(taper).add(c);
+        pos.setXYZ(idx, v.x, v.y, v.z);
+      }
+    }
+    geo.computeVertexNormals();
+    const tube = new THREE.Mesh(geo, tailMat);
+    tube.castShadow = castShadow;
+    tail.add(tube);
+
+    const tipCap = new THREE.Mesh(new THREE.SphereGeometry(baseRadius * 0.76, 12, 10), tailMat);
+    tipCap.position.copy(curve.getPointAt(1));
+    tipCap.castShadow = castShadow;
+    tail.add(tipCap);
+
+    const baseCap = new THREE.Mesh(new THREE.SphereGeometry(baseRadius, 10, 8), tailMat);
+    baseCap.position.copy(curve.getPointAt(0));
+    tail.add(baseCap);
   } else if (style === 'fluffy') {
     const puff = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), tailMat);
     puff.position.set(0, 0.16, -0.14);

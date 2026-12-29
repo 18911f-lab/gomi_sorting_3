@@ -723,12 +723,12 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       {/* Top minimal sports HUD (only during play / pause / finish) */}
       {hud && hud.phase !== 'title' && (
         <header
-          className="fixed left-3 right-3 sm:left-5 sm:right-5 z-20 flex items-start justify-between gap-4 pointer-events-none"
+          className="fixed left-3 right-3 sm:left-5 sm:right-5 z-20 flex items-start justify-between gap-2 sm:gap-4 pointer-events-none"
           style={{ top: 'calc(10px + env(safe-area-inset-top, 0px))', ...hudShakeStyle }}
         >
           {/* Score & Combo (clean unboxed typography; traditional gold/washi styling in Practice Dojo) */}
-          <div className="flex flex-col">
-            <div className="flex items-baseline gap-2.5">
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-baseline gap-1.5 sm:gap-2.5 whitespace-nowrap">
               <span
                 className={`${isPractice ? 'font-wa text-[#f3d98b]' : 'font-num text-amber-400'} text-2xl sm:text-3xl font-black tabular-nums leading-none`}
                 style={{ textShadow: '0 2px 6px rgba(0,0,0,0.85)' }}
@@ -752,7 +752,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
               <span className={isPractice ? 'text-[#c89e4b]/60 text-xs' : 'text-slate-400 text-xs'}>·</span>
               <span
                 key={`combo-${hud.combo}-${hud.fever ? 'f' : 'n'}`}
-                className={`${isPractice ? 'font-wa tracking-wider ' : ''}text-xs sm:text-sm font-black tabular-nums ${
+                className={`${isPractice ? 'font-wa tracking-wider ' : ''}text-xs sm:text-sm font-black tabular-nums whitespace-nowrap shrink-0 ${
                   hud.combo > 0 ? 'combo-punch ' : ''
                 }${
                   hud.fever

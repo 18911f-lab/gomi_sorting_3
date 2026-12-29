@@ -41,25 +41,25 @@ export function RulerMeasureUI({
   return (
     <div
       className={`select-none ${
-        compact ? 'w-[172px]' : 'w-full max-w-[300px] sm:max-w-[340px]'
+        compact ? 'w-[162px] sm:w-[172px]' : 'w-full max-w-[212px] sm:max-w-[340px]'
       }`}
     >
       {/* Header readout */}
-      <div className="flex items-center justify-between gap-2 mb-1">
+      <div className={`flex items-center justify-between gap-2 ${compact ? 'mb-0.5 sm:mb-1' : 'mb-0 sm:mb-1'}`}>
         <div
           className={`inline-flex items-center gap-1 font-bold tracking-wider ${
-            compact ? 'text-[10px]' : 'text-[11px]'
+            compact ? 'text-[9px] sm:text-[10px]' : 'text-[9px] sm:text-[11px]'
           } ${
             isDojo ? 'font-wa text-[#f3d98b]' : 'text-sky-300'
           }`}
           style={{ textShadow: '0 1px 3px rgba(0,0,0,0.9)' }}
         >
-          <Ruler className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} aria-hidden="true" />
-          <span>{locked ? '計測完了' : '寸法計測中…'}</span>
+          <Ruler className={compact ? 'w-2.5 h-2.5 sm:w-3 sm:h-3' : 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5'} aria-hidden="true" />
+          <span>{locked ? '計測完了' : '計測中…'}</span>
         </div>
         <div
           className={`tabular-nums font-black leading-none ${
-            compact ? 'text-xs' : 'text-sm sm:text-base'
+            compact ? 'text-[11px] sm:text-xs' : 'text-[11px] sm:text-base'
           } ${
             locked && over30
               ? isDojo
@@ -78,7 +78,7 @@ export function RulerMeasureUI({
       {/* Ruler body */}
       <div
         className={`relative overflow-hidden rounded-[3px] border ${
-          compact ? 'h-5' : 'h-7'
+          compact ? 'h-4 sm:h-5' : 'h-3 sm:h-7'
         } ${
           isDojo
             ? 'bg-gradient-to-b from-[#d9be83] via-[#c7a662] to-[#ad8a44] border-[#4e3418] shadow-[inset_0_1px_0_rgba(255,248,220,0.5),0_4px_12px_rgba(0,0,0,0.55)]'
@@ -125,7 +125,7 @@ export function RulerMeasureUI({
             >
               <div
                 className={`${
-                  isMajor ? (compact ? 'h-2.5' : 'h-3.5') : compact ? 'h-1.5' : 'h-2'
+                  isMajor ? (compact ? 'h-2 sm:h-2.5' : 'h-2 sm:h-3.5') : compact ? 'h-1 sm:h-1.5' : 'h-1 sm:h-2'
                 } ${is30 ? 'w-[2px]' : 'w-px'} -translate-x-1/2`}
                 style={{
                   backgroundColor: is30
@@ -139,7 +139,7 @@ export function RulerMeasureUI({
               />
               {!compact && isMajor && cm > 0 && cm < maxCm && (
                 <span
-                  className={`block -translate-x-1/2 mt-0.5 text-[9px] font-bold leading-none tabular-nums ${
+                  className={`hidden sm:block -translate-x-1/2 mt-0.5 text-[9px] font-bold leading-none tabular-nums ${
                     is30
                       ? isDojo
                         ? 'text-[#7f1d1d] font-extrabold'
@@ -172,12 +172,13 @@ export function RulerMeasureUI({
 
       {/* Subtle footer note when revealed */}
       {!compact && showThreshold && (
-        <div className="mt-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider">
+        <div className="mt-0.5 flex items-center justify-between text-[8px] sm:text-[10px] font-bold tracking-wider leading-none">
           <span className={isDojo ? 'font-wa text-[#efe3c8]/75' : 'text-slate-300/80'}>
             0cm
           </span>
           <span className={isDojo ? 'font-wa text-[#f09b7e]' : 'text-rose-300'}>
-            {revealRuleNote ?? '赤線 = 30cm基準'}
+            <span className="sm:hidden">{revealRuleNote ?? '赤線=30cm'}</span>
+            <span className="hidden sm:inline">{revealRuleNote ?? '赤線 = 30cm基準'}</span>
           </span>
           <span className={isDojo ? 'font-wa text-[#efe3c8]/75' : 'text-slate-300/80'}>
             {maxCm}cm

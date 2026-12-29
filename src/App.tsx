@@ -1252,14 +1252,12 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
 
       {/* Clean OGP capture frame (?view=ogp): title + live 3D background only */}
       {ogpMode && hud?.phase === 'title' && (
-        <div className="fixed inset-x-0 top-[60.5%] -translate-y-1/2 z-30 flex flex-col items-center px-4 pointer-events-none select-none">
+        <div className="fixed inset-x-0 top-[57.5%] -translate-y-1/2 z-30 flex flex-col items-center px-4 pointer-events-none select-none">
           <div className="text-center max-w-full">
             <div
-              className="text-[clamp(0.6rem,min(2.1vw,2.1vh),0.9rem)] font-black tracking-[0.2em] text-amber-300 mb-0.5 whitespace-nowrap"
+              className="text-[clamp(0.6rem,min(2.1vw,2.1vh),0.9rem)] font-bold tracking-[0.2em] text-amber-300 mb-0.5 whitespace-nowrap"
               style={{
-                WebkitTextStroke: '0.28em #0a1624',
-                paintOrder: 'stroke fill',
-                textShadow: '0 2px 10px rgba(0,0,0,0.55)',
+                textShadow: '0 2px 10px rgba(0,0,0,0.88), 0 0 18px rgba(10,22,36,0.68)',
               }}
             >
               3D TRASH SORTING BASKETBALL
@@ -1267,9 +1265,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
             <h1
               className="text-[clamp(2rem,min(8.2vw,10.2vh),4.75rem)] font-black tracking-tight text-white leading-none whitespace-nowrap"
               style={{
-                WebkitTextStroke: '0.13em #0a1624',
-                paintOrder: 'stroke fill',
-                textShadow: '0 5px 0 #0a1624, 0 12px 28px rgba(0,0,0,0.48)',
+                textShadow: '0 4px 0 #0a1624, 0 10px 28px rgba(0,0,0,0.72)',
               }}
             >
               分別ダンク <span className="font-num text-amber-400">DX</span>

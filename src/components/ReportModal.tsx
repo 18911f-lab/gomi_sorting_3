@@ -33,6 +33,7 @@ import {
 import { readStorageJson, STORAGE_KEYS, writeStorageJson } from '../game/storage';
 import type { GameMode } from '../game/types';
 import { auth, isAdminUser, signInWithGoogle, signOutUser } from '../lib/firebase';
+import { useEscapeClose } from './useEscapeClose';
 
 export type { ReportKind };
 
@@ -121,6 +122,7 @@ export function ReportModal({
   externalFormUrl,
   onClose,
 }: ReportModalProps) {
+  useEscapeClose(onClose);
   const [kind, setKind] = useState<ReportKind>(initialKind ?? 'sorting');
   const [itemName, setItemName] = useState(initialItemName);
   const [message, setMessage] = useState('');

@@ -1,6 +1,7 @@
 import { CalendarCheck2, Flame, X } from 'lucide-react';
 import { type DailyOverview, formatDailyDateShort } from '../game/daily';
 import { CATEGORY_META } from '../game/types';
+import { useEscapeClose } from './useEscapeClose';
 
 interface DailyMissionModalProps {
   daily: DailyOverview;
@@ -8,6 +9,7 @@ interface DailyMissionModalProps {
 }
 
 export function DailyMissionModal({ daily, onClose }: DailyMissionModalProps) {
+  useEscapeClose(onClose);
   const allDone = daily.completedCount === daily.totalCount;
 
   return (

@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "分別ダンク DX",
+  "short_name": "分別ダンク",
+  "description": "猫の選手になってゴミを正しく分別し、可燃・資源ゴールへ豪快にダンクする3Dアーケードアクションゲーム。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#08111a",
+  "background_color": "#08111a",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

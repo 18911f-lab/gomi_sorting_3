@@ -101,7 +101,10 @@ export interface SubmitReportInput {
 }
 
 function makeReportId(): string {
-  const rand = Math.random().toString(36).slice(2, 9);
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 14);
   return `rpt_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
 }
 

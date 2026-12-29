@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   daily: 'trashdunk.daily_v1',
   reports: 'trashdunk.reports_v1',
   reportRateLimit: 'trashdunk.reportRateLimit_v1',
+  scoreRateLimit: 'trashdunk.scoreRateLimit_v1',
   revengeMissed: 'trashdunk.revengeMissed_v1',
   autoPickup: 'trashdunk.autoPickup',
   vibrate: 'trashdunk.vibrate',

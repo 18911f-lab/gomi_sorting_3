@@ -6,13 +6,14 @@ import { formatDailyDateShort, getDailyStagePair } from '../game/daily';
 import {
   deleteLeaderboardScore,
   fetchLeaderboard,
-  getLocalTodayDateKey,
+  getJstTodayDateKey,
   type LeaderboardEntry,
   SCORE_MODES,
   type ScoreMode,
 } from '../game/leaderboardDb';
 import { CATEGORY_META, MODE_CONFIGS } from '../game/types';
 import { auth, isAdminUser } from '../lib/firebase';
+import { useEscapeClose } from './useEscapeClose';
 
 interface LeaderboardModalProps {
   initialMode?: ScoreMode;
@@ -39,6 +40,7 @@ function formatFriendlyError(err: unknown): string {
 const ORDERED_MODES: ScoreMode[] = ['daily', 'standard', 'hard', 'blitz'];
 
 export function LeaderboardModal({ initialMode = 'daily', onClose }: LeaderboardModalProps) {
+  useEscapeClose(onClose);
   const safeInit: ScoreMode = SCORE_MODES.includes(initialMode) ? initialMode : 'daily';
   const [activeMode, setActiveMode] = useState<ScoreMode>(safeInit);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
@@ -47,7 +49,7 @@ export function LeaderboardModal({ initialMode = 'daily', onClose }: Leaderboard
   const [user, setUser] = useState<User | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const todayKey = getLocalTodayDateKey();
+  const todayKey = getJstTodayDateKey();
   const dailyPair = getDailyStagePair(todayKey);
   const isAdmin = isAdminUser(user);
 

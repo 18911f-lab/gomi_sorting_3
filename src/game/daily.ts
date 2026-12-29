@@ -59,21 +59,24 @@ const MISSION_POOL: DailyMissionDef[] = [
   { id: 'dojo_3', kind: 'dojo', label: '障子道場で3問突破', target: 3 },
 ];
 
-function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function formatJstDateKey(now: Date | number = Date.now()): string {
+  const ms = typeof now === 'number' ? now : now.getTime();
+  const jst = new Date(ms + JST_OFFSET_MS);
+  const y = jst.getUTCFullYear();
+  const m = String(jst.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(jst.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
 
 function getTodayKey(): string {
-  return formatLocalDate(new Date());
+  return formatJstDateKey(Date.now());
 }
 
 function getYesterdayKey(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return formatLocalDate(d);
+  return formatJstDateKey(Date.now() - DAY_MS);
 }
 
 export function formatDailyDateShort(dateKey = getTodayKey()): string {

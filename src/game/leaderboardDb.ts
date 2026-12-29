@@ -4,6 +4,7 @@ import {
   doc,
   getDocs,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -11,6 +12,8 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { formatJstDateKey } from './daily';
+import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
 import type { GameMode, GameSummary } from './types';
 
 export const SCORE_MODES = ['standard', 'hard', 'blitz', 'daily'] as const;
@@ -52,11 +55,13 @@ export interface SubmitScoreInput {
   dateKey?: string;
 }
 
+export function getJstTodayDateKey(now: Date | number = Date.now()): string {
+  return formatJstDateKey(now);
+}
+
+/** @deprecated Use getJstTodayDateKey() so all players share the JST daily board. */
 export function getLocalTodayDateKey(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return formatJstDateKey(now);
 }
 
 export function isScoreMode(mode: GameMode): mode is ScoreMode {
@@ -64,7 +69,10 @@ export function isScoreMode(mode: GameMode): mode is ScoreMode {
 }
 
 function makeScoreId(): string {
-  const rand = Math.random().toString(36).slice(2, 9);
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 14);
   return `scr_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
 }
 
@@ -96,7 +104,23 @@ function mapDocToEntry(id: string, data: Record<string, unknown>): LeaderboardEn
 
 // Lightweight 30s memory cache to keep free-tier Firestore reads minimal
 const CACHE_TTL_MS = 30_000;
-const cache = new Map<string, { at: number; items: LeaderboardEntry[] }>();
+const cache = new Map<string, { at: number; fetchedLimit: number; items: LeaderboardEntry[] }>();
+const warnedIndexFallbacks = new Set<string>();
+
+function isIndexMissingError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return code === 'failed-precondition' || msg.includes('failed-precondition') || msg.includes('index');
+}
+
+function warnIndexFallbackOnce(key: string, detail: string): void {
+  if (warnedIndexFallbacks.has(key)) return;
+  warnedIndexFallbacks.add(key);
+  console.warn(`[Leaderboard] Falling back without composite index (${detail}).`);
+}
 
 export function clearLeaderboardCache(mode?: ScoreMode): void {
   if (!mode) {
@@ -113,49 +137,68 @@ export async function fetchLeaderboard(
   options?: { dateKey?: string; topN?: number; force?: boolean },
 ): Promise<LeaderboardEntry[]> {
   const topN = Math.max(1, Math.min(50, options?.topN ?? 10));
-  const dateKey = mode === 'daily' ? (options?.dateKey ?? getLocalTodayDateKey()) : 'all';
+  const dateKey = mode === 'daily' ? (options?.dateKey ?? getJstTodayDateKey()) : 'all';
   const cacheKey = `${mode}:${dateKey}`;
   const now = Date.now();
 
   if (!options?.force) {
     const cached = cache.get(cacheKey);
-    if (cached && now - cached.at < CACHE_TTL_MS) {
+    if (cached && now - cached.at < CACHE_TTL_MS && cached.fetchedLimit >= topN) {
       return cached.items.slice(0, topN);
     }
   }
 
   const path = 'scores';
+  const scoresRef = collection(db, path);
   try {
     let snap;
     if (mode === 'daily') {
       try {
-        const q = query(
-          collection(db, path),
-          where('mode', '==', 'daily'),
-          where('dateKey', '==', dateKey),
-          limit(100),
-        );
-        snap = await getDocs(q);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg.includes('failed-precondition') || msg.includes('index')) {
-          const fallbackQ = query(
-            collection(db, path),
+        snap = await getDocs(
+          query(
+            scoresRef,
             where('mode', '==', 'daily'),
-            limit(100),
+            where('dateKey', '==', dateKey),
+            orderBy('score', 'desc'),
+            limit(topN),
+          ),
+        );
+      } catch (err) {
+        if (!isIndexMissingError(err)) throw err;
+        warnIndexFallbackOnce('daily_date_score', 'daily + dateKey + score DESC');
+        try {
+          snap = await getDocs(
+            query(scoresRef, where('mode', '==', 'daily'), orderBy('score', 'desc'), limit(100)),
           );
-          snap = await getDocs(fallbackQ);
-        } else {
-          throw err;
+        } catch (err2) {
+          if (!isIndexMissingError(err2)) throw err2;
+          warnIndexFallbackOnce('daily_score', 'daily + score DESC');
+          try {
+            snap = await getDocs(
+              query(
+                scoresRef,
+                where('mode', '==', 'daily'),
+                where('dateKey', '==', dateKey),
+                limit(100),
+              ),
+            );
+          } catch (err3) {
+            if (!isIndexMissingError(err3)) throw err3;
+            warnIndexFallbackOnce('daily_date', 'daily + dateKey');
+            snap = await getDocs(query(scoresRef, where('mode', '==', 'daily'), limit(100)));
+          }
         }
       }
     } else {
-      const q = query(
-        collection(db, path),
-        where('mode', '==', mode),
-        limit(100),
-      );
-      snap = await getDocs(q);
+      try {
+        snap = await getDocs(
+          query(scoresRef, where('mode', '==', mode), orderBy('score', 'desc'), limit(topN)),
+        );
+      } catch (err) {
+        if (!isIndexMissingError(err)) throw err;
+        warnIndexFallbackOnce(`${mode}_score`, `${mode} + score DESC`);
+        snap = await getDocs(query(scoresRef, where('mode', '==', mode), limit(100)));
+      }
     }
 
     const items = snap.docs
@@ -167,7 +210,7 @@ export async function fetchLeaderboard(
       })
       .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.createdAtMs - b.createdAtMs));
 
-    cache.set(cacheKey, { at: now, items });
+    cache.set(cacheKey, { at: now, fetchedLimit: topN, items });
     return items.slice(0, topN);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -176,12 +219,27 @@ export async function fetchLeaderboard(
 
 let lastSubmitAtMs = 0;
 
+function readLastScoreSubmitAtMs(): number {
+  const stored = readStorageJson<{ lastSentAt?: number }>(STORAGE_KEYS.scoreRateLimit);
+  const fromStorage = typeof stored?.lastSentAt === 'number' && Number.isFinite(stored.lastSentAt)
+    ? stored.lastSentAt
+    : 0;
+  return Math.max(lastSubmitAtMs, fromStorage);
+}
+
+function recordScoreSubmitted(now: number): void {
+  lastSubmitAtMs = now;
+  writeStorageJson(STORAGE_KEYS.scoreRateLimit, { lastSentAt: now });
+}
+
 export async function submitLeaderboardScore(
   input: SubmitScoreInput,
 ): Promise<{ id: string; estimatedRank: number }> {
   const now = Date.now();
-  if (now - lastSubmitAtMs < SCORE_COOLDOWN_MS) {
-    const waitSec = Math.ceil((SCORE_COOLDOWN_MS - (now - lastSubmitAtMs)) / 1000);
+  const prevSubmitAt = readLastScoreSubmitAtMs();
+  const elapsed = Math.max(0, now - prevSubmitAt);
+  if (prevSubmitAt > 0 && elapsed < SCORE_COOLDOWN_MS) {
+    const waitSec = Math.ceil((SCORE_COOLDOWN_MS - elapsed) / 1000);
     throw new Error(`あと${waitSec}秒ほど待ってから登録してください`);
   }
 
@@ -191,8 +249,8 @@ export async function submitLeaderboardScore(
   }
 
   const mode: ScoreMode = SCORE_MODES.includes(input.mode) ? input.mode : 'standard';
-  const rawDate = input.dateKey ?? getLocalTodayDateKey();
-  const dateKey = SCORE_DATE_PATTERN.test(rawDate) ? rawDate : getLocalTodayDateKey();
+  const rawDate = input.dateKey ?? getJstTodayDateKey();
+  const dateKey = SCORE_DATE_PATTERN.test(rawDate) ? rawDate : getJstTodayDateKey();
   const score = Math.max(0, Math.min(SCORE_MAX, Math.round(input.score)));
   const rank: GameSummary['rank'] = SCORE_RANKS.includes(input.rank) ? input.rank : 'C';
   const maxCombo = Math.max(0, Math.min(SCORE_COMBO_MAX, Math.round(input.maxCombo)));
@@ -219,7 +277,7 @@ export async function submitLeaderboardScore(
       ownerUid,
       createdAt: serverTimestamp(),
     });
-    lastSubmitAtMs = Date.now();
+    recordScoreSubmitted(Date.now());
     clearLeaderboardCache(mode);
     const updated = await fetchLeaderboard(mode, { dateKey, topN: 50, force: true });
     const idx = updated.findIndex((entry) => entry.id === scoreId);

@@ -2,14 +2,9 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Cat, ExternalLink, Info, MessageSquareWarning, X } from 'lucide-react';
 import { CAT_PRESETS, type CatConfig, getCoatPalette } from '../game/catConfig';
 
-/**
- * 公開時にTwitter(X)や報告フォームのURLを設定すると、
- * 最初の非公式案内画面にリンクボタンが自動表示されます。
- */
-export const COMMUNITY_LINKS = {
-  twitterUrl: '',
-  feedbackFormUrl: '',
-};
+import { COMMUNITY_LINKS } from '../game/communityLinks';
+import { useEscapeClose } from './useEscapeClose';
+export { COMMUNITY_LINKS };
 
 interface OnboardingModalProps {
   step: 'notice' | 'profile';
@@ -38,6 +33,7 @@ export function OnboardingModal({
   onSkip,
   onOpenReport,
 }: OnboardingModalProps) {
+  useEscapeClose(onSkip);
   const [draftName, setDraftName] = useState(playerName);
   const hasLinks = Boolean(COMMUNITY_LINKS.twitterUrl || COMMUNITY_LINKS.feedbackFormUrl);
 

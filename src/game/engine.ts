@@ -563,11 +563,18 @@ export class TrashDunkEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.renderer?.domElement) {
       this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
       this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     }
   }
+
+  private handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden' && this.phase === 'playing') {
+      this.setPaused(true);
+    }
+  };
 
   private handleContextLost = (e: Event) => {
     e.preventDefault();
@@ -3839,6 +3846,7 @@ export class TrashDunkEngine {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.renderer?.domElement) {
       this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);

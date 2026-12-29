@@ -1,21 +1,44 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, HelpCircle, Hexagon, Music, Package, Pause, Recycle, Sparkles, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
-import { AssetReviewPage } from './components/AssetReviewPage';
-import { CatEditorModal, CatEditorTab } from './components/CatEditorModal';
-import { DailyMissionModal } from './components/DailyMissionModal';
-import { DancingCatModal } from './components/DancingCatModal';
-import { DojoCodexModal } from './components/DojoCodexModal';
-import { LeaderboardModal } from './components/LeaderboardModal';
-import { COMMUNITY_LINKS, OnboardingModal } from './components/OnboardingModal';
+import type { CatEditorTab } from './components/CatEditorModal';
 import { PauseOverlay, ResultOverlay, TitleOverlay, type TitleView } from './components/Overlays';
 import { PracticeQuizOverlay } from './components/PracticeQuizOverlay';
-import { ReportModal } from './components/ReportModal';
 import { RulerMeasureUI } from './components/RulerMeasureUI';
 import { ScreenFxLayer } from './components/ScreenFxLayer';
-import { SenNekoScrollModal } from './components/SenNekoScrollModal';
-import { ShibuyaDictModal } from './components/ShibuyaDictModal';
 import { DOJO_SPOTLIGHT_STEPS, SpotlightTour } from './components/SpotlightTour';
 import { TutorialMatchHud } from './components/TutorialMatchHud';
+import { COMMUNITY_LINKS } from './game/communityLinks';
+
+const AssetReviewPage = lazy(() =>
+  import('./components/AssetReviewPage').then((m) => ({ default: m.AssetReviewPage })),
+);
+const CatEditorModal = lazy(() =>
+  import('./components/CatEditorModal').then((m) => ({ default: m.CatEditorModal })),
+);
+const DailyMissionModal = lazy(() =>
+  import('./components/DailyMissionModal').then((m) => ({ default: m.DailyMissionModal })),
+);
+const DancingCatModal = lazy(() =>
+  import('./components/DancingCatModal').then((m) => ({ default: m.DancingCatModal })),
+);
+const DojoCodexModal = lazy(() =>
+  import('./components/DojoCodexModal').then((m) => ({ default: m.DojoCodexModal })),
+);
+const LeaderboardModal = lazy(() =>
+  import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })),
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
+);
+const ReportModal = lazy(() =>
+  import('./components/ReportModal').then((m) => ({ default: m.ReportModal })),
+);
+const SenNekoScrollModal = lazy(() =>
+  import('./components/SenNekoScrollModal').then((m) => ({ default: m.SenNekoScrollModal })),
+);
+const ShibuyaDictModal = lazy(() =>
+  import('./components/ShibuyaDictModal').then((m) => ({ default: m.ShibuyaDictModal })),
+);
 import {
   type AchievementDef,
   CODEX_UNLOCK_EVENT,
@@ -48,7 +71,7 @@ function clampX(x: number, halfWidth: number): number {
   return Math.max(halfWidth + 8, Math.min(vw - halfWidth - 8, x));
 }
 
-function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
+function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: () => void; ogpMode?: boolean }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<TrashDunkEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -72,7 +95,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     readStorageString(STORAGE_KEYS.playerName) ?? '',
   );
   const [onboardingMode, setOnboardingMode] = useState<'closed' | 'notice' | 'profile' | 'tour'>(() =>
-    !readStorageFlag(STORAGE_KEYS.onboardingDone, false) ? 'notice' : 'closed',
+    !ogpMode && !readStorageFlag(STORAGE_KEYS.onboardingDone, false) ? 'notice' : 'closed',
   );
   const [practiceTourDone, setPracticeTourDone] = useState<boolean>(() =>
     readStorageFlag(STORAGE_KEYS.practiceTourDone, false),
@@ -1059,7 +1082,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       )}
 
       {/* Subtle audio controls on title screen top-right */}
-      {hud?.phase === 'title' && !catEditorOpen && (
+      {!ogpMode && hud?.phase === 'title' && !catEditorOpen && (
         <div
           className="fixed right-4 z-40 flex items-center gap-2"
           style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
@@ -1222,8 +1245,31 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         />
       </div>
 
+      {/* Clean OGP capture frame (?view=ogp): title + live 3D background only */}
+      {ogpMode && hud?.phase === 'title' && (
+        <div className="fixed inset-0 z-30 flex flex-col items-center justify-start pt-[7vh] sm:pt-[9vh] px-6 pointer-events-none select-none">
+          <div className="text-center">
+            <div
+              className="text-sm sm:text-base font-bold tracking-[0.2em] text-amber-300 mb-2"
+              style={{ textShadow: '0 2px 14px rgba(0,0,0,0.9)' }}
+            >
+              3D TRASH SORTING BASKETBALL
+            </div>
+            <h1
+              className="text-6xl sm:text-7xl md:text-8xl font-black tracking-tight text-white leading-none"
+              style={{
+                textShadow: '0 5px 0 #0a1624, 0 14px 36px rgba(0,0,0,0.82)',
+              }}
+            >
+              分別ダンク <span className="font-num text-amber-400">DX</span>
+            </h1>
+          </div>
+        </div>
+      )}
+
       {/* Overlays */}
-      {hud?.phase === 'title' &&
+      {!ogpMode &&
+        hud?.phase === 'title' &&
         !catEditorOpen &&
         onboardingMode !== 'notice' &&
         onboardingMode !== 'profile' && (
@@ -1297,30 +1343,32 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         />
       )}
 
-      {hud?.phase === 'title' && (onboardingMode === 'notice' || onboardingMode === 'profile') && (
-        <OnboardingModal
-          step={onboardingMode}
-          playerName={playerName}
-          catConfig={catConfig}
-          onChangeStep={(next) => setOnboardingMode(next)}
-          onChangePlayerName={(name) => {
-            setPlayerName(name);
-            writeStorageString(STORAGE_KEYS.playerName, name);
-          }}
-          onSelectCatPreset={(cfg) => {
-            setCatConfig(cfg);
-            engineRef.current?.setCatConfig(cfg, false, true);
-          }}
-          onStartTour={() => setOnboardingMode('tour')}
-          onSkip={() => {
-            writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
-            setOnboardingMode('closed');
-          }}
-          onOpenReport={() => openReport()}
-        />
+      {!ogpMode && hud?.phase === 'title' && (onboardingMode === 'notice' || onboardingMode === 'profile') && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            step={onboardingMode}
+            playerName={playerName}
+            catConfig={catConfig}
+            onChangeStep={(next) => setOnboardingMode(next)}
+            onChangePlayerName={(name) => {
+              setPlayerName(name);
+              writeStorageString(STORAGE_KEYS.playerName, name);
+            }}
+            onSelectCatPreset={(cfg) => {
+              setCatConfig(cfg);
+              engineRef.current?.setCatConfig(cfg, false, true);
+            }}
+            onStartTour={() => setOnboardingMode('tour')}
+            onSkip={() => {
+              writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
+              setOnboardingMode('closed');
+            }}
+            onOpenReport={() => openReport()}
+          />
+        </Suspense>
       )}
 
-      {hud?.phase === 'title' && onboardingMode === 'tour' && (
+      {!ogpMode && hud?.phase === 'title' && onboardingMode === 'tour' && (
         <SpotlightTour
           startLabel="45秒お試し試合へ"
           onOpenProfile={() => setOnboardingMode('profile')}
@@ -1334,24 +1382,26 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         />
       )}
 
-      {hud?.phase === 'title' && catEditorOpen && (
-        <CatEditorModal
-          config={catConfig}
-          progress={progress}
-          initialTab={catEditorTab}
-          onChange={(next, persist = true) => {
-            setCatConfig(next);
-            engineRef.current?.setCatConfig(next, true, persist);
-          }}
-          onRotate={(delta) => engineRef.current?.rotatePreview(delta)}
-          onCameraChange={handlePreviewCameraChange}
-          onClose={(finalCfg) => {
-            setCatConfig(finalCfg);
-            engineRef.current?.setCatConfig(finalCfg, false, true);
-            setCatEditorOpen(false);
-            engineRef.current?.setPreviewMode(false);
-          }}
-        />
+      {!ogpMode && hud?.phase === 'title' && catEditorOpen && (
+        <Suspense fallback={null}>
+          <CatEditorModal
+            config={catConfig}
+            progress={progress}
+            initialTab={catEditorTab}
+            onChange={(next, persist = true) => {
+              setCatConfig(next);
+              engineRef.current?.setCatConfig(next, true, persist);
+            }}
+            onRotate={(delta) => engineRef.current?.rotatePreview(delta)}
+            onCameraChange={handlePreviewCameraChange}
+            onClose={(finalCfg) => {
+              setCatConfig(finalCfg);
+              engineRef.current?.setCatConfig(finalCfg, false, true);
+              setCatEditorOpen(false);
+              engineRef.current?.setPreviewMode(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {hud?.phase === 'paused' && (
@@ -1397,12 +1447,14 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       )}
 
       {dojoScrollOpen && hud?.mode === 'practice' && hud.phase === 'playing' && (
-        <SenNekoScrollModal
-          mode={dojoScrollMode}
-          showOnStart={showDojoScrollOnStart}
-          onToggleShowOnStart={toggleShowDojoScrollOnStart}
-          onClose={handleCloseDojoScroll}
-        />
+        <Suspense fallback={null}>
+          <SenNekoScrollModal
+            mode={dojoScrollMode}
+            showOnStart={showDojoScrollOnStart}
+            onToggleShowOnStart={toggleShowDojoScrollOnStart}
+            onClose={handleCloseDojoScroll}
+          />
+        </Suspense>
       )}
 
       {hud?.phase === 'finished' && hud.summary && (
@@ -1454,7 +1506,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       )}
 
       {/* Fleeting Japanese hanko unlock toast */}
-      {unlockToast && (
+      {!ogpMode && unlockToast && (
         <div
           className="fixed right-3 sm:right-5 z-[45] pointer-events-none flex items-center gap-2.5 px-3.5 py-2.5 rounded-[4px] border-2 border-[#e5c46c] bg-[#1a110d]/95 shadow-[0_10px_28px_rgba(0,0,0,0.7)]"
           style={{ top: 'calc(64px + env(safe-area-inset-top, 0px))' }}
@@ -1473,63 +1525,65 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         </div>
       )}
 
-      {dailyOpen && (
-        <DailyMissionModal
-          daily={dailyOverview}
-          onClose={() => setDailyOpen(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {dailyOpen && (
+          <DailyMissionModal
+            daily={dailyOverview}
+            onClose={() => setDailyOpen(false)}
+          />
+        )}
 
-      {leaderboardOpen && (
-        <LeaderboardModal
-          initialMode={leaderboardMode}
-          onClose={() => setLeaderboardOpen(false)}
-        />
-      )}
+        {leaderboardOpen && (
+          <LeaderboardModal
+            initialMode={leaderboardMode}
+            onClose={() => setLeaderboardOpen(false)}
+          />
+        )}
 
-      {codexOpen && (
-        <DojoCodexModal
-          onClose={handleCloseCodex}
-          onTitleChange={refreshCodexSummary}
-        />
-      )}
+        {codexOpen && (
+          <DojoCodexModal
+            onClose={handleCloseCodex}
+            onTitleChange={refreshCodexSummary}
+          />
+        )}
 
-      {dictOpen && (
-        <ShibuyaDictModal
-          onClose={handleCloseDict}
-          onOpenReport={(itemName) => openReport(itemName)}
-          onOpenAssetReview={() => {
-            setDictOpen(false);
-            onOpenAssetReview();
-          }}
-        />
-      )}
+        {dictOpen && (
+          <ShibuyaDictModal
+            onClose={handleCloseDict}
+            onOpenReport={(itemName) => openReport(itemName)}
+            onOpenAssetReview={() => {
+              setDictOpen(false);
+              onOpenAssetReview();
+            }}
+          />
+        )}
 
-      {reportOpen && (
-        <ReportModal
-          initialItemName={reportPresetItem}
-          currentMode={hud?.mode}
-          externalFormUrl={COMMUNITY_LINKS.feedbackFormUrl || undefined}
-          onClose={() => setReportOpen(false)}
-        />
-      )}
+        {reportOpen && (
+          <ReportModal
+            initialItemName={reportPresetItem}
+            currentMode={hud?.mode}
+            externalFormUrl={COMMUNITY_LINKS.feedbackFormUrl || undefined}
+            onClose={() => setReportOpen(false)}
+          />
+        )}
 
-      {dancingCatOpen && (
-        <DancingCatModal
-          catConfig={catConfig}
-          playerName={playerName}
-          onEquipFugou={() => {
-            const next: CatConfig = { ...catConfig, costume: 'fugou' };
-            setCatConfig(next);
-            setProgress(loadPlayerProgress());
-            engineRef.current?.setCatConfig(next, false, true);
-          }}
-          onClose={() => {
-            setProgress(loadPlayerProgress());
-            setDancingCatOpen(false);
-          }}
-        />
-      )}
+        {dancingCatOpen && (
+          <DancingCatModal
+            catConfig={catConfig}
+            playerName={playerName}
+            onEquipFugou={() => {
+              const next: CatConfig = { ...catConfig, costume: 'fugou' };
+              setCatConfig(next);
+              setProgress(loadPlayerProgress());
+              engineRef.current?.setCatConfig(next, false, true);
+            }}
+            onClose={() => {
+              setProgress(loadPlayerProgress());
+              setDancingCatOpen(false);
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* WebGL fallback notice if unavailable */}
       {hud?.webglError && (
@@ -1549,13 +1603,43 @@ function isAssetReviewUrl(): boolean {
   return new URLSearchParams(window.location.search).get('view') === 'assets';
 }
 
+function isOgpCaptureUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const search = new URLSearchParams(window.location.search);
+  if (search.get('view') === 'ogp') return true;
+  const hash = window.location.hash.toLowerCase();
+  return hash === '#ogp' || hash.includes('view=ogp');
+}
+
 export default function App() {
   const [reviewOpen, setReviewOpen] = useState<boolean>(() => isAssetReviewUrl());
+  const [ogpMode, setOgpMode] = useState<boolean>(() => isOgpCaptureUrl());
 
   useEffect(() => {
-    const onPopState = () => setReviewOpen(isAssetReviewUrl());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const syncFromUrl = () => {
+      setReviewOpen(isAssetReviewUrl());
+      setOgpMode(isOgpCaptureUrl());
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('hashchange', syncFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('hashchange', syncFromUrl);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
+      if (e.shiftKey && (e.code === 'KeyO' || e.key === 'O') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setOgpMode((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const openReview = useCallback(() => {
@@ -1564,6 +1648,7 @@ export default function App() {
       url.searchParams.set('view', 'assets');
       window.history.replaceState({}, '', url.toString());
     }
+    setOgpMode(false);
     setReviewOpen(true);
   }, []);
 
@@ -1577,7 +1662,17 @@ export default function App() {
   }, []);
 
   if (reviewOpen) {
-    return <AssetReviewPage onExit={closeReview} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 flex items-center justify-center bg-[#08111a] text-slate-300 text-sm font-bold">
+            3Dアセットレビューを読み込み中...
+          </div>
+        }
+      >
+        <AssetReviewPage onExit={closeReview} />
+      </Suspense>
+    );
   }
-  return <GameApp onOpenAssetReview={openReview} />;
+  return <GameApp onOpenAssetReview={openReview} ogpMode={ogpMode} />;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Film, Flag, Flame, HelpCircle, Image as ImageIcon, Info, Loader2, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Sparkles, Trophy } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 import { type DailyOverview, formatDailyDateShort, getDailyStagePair } from '../game/daily';
 import {
   downloadBlob,
@@ -10,7 +11,7 @@ import {
 import { syncCodexFromLeaderboard } from '../game/achievements';
 import { getCostumeOption, recordLeaderboardPostProgress } from '../game/catConfig';
 import {
-  getLocalTodayDateKey,
+  getJstTodayDateKey,
   isScoreMode,
   SCORE_NAME_MAX_LEN,
   type ScoreMode,
@@ -293,6 +294,8 @@ export function TitleOverlay({
               ダンスするネコ
             </button>
           </div>
+
+          <PWAInstallButton />
         </div>
       )}
 
@@ -935,7 +938,7 @@ export function ResultOverlay({
     setRankError('');
     try {
       onUpdatePlayerName?.(trimmed);
-      const dateKey = getLocalTodayDateKey();
+      const dateKey = getJstTodayDateKey();
       const res = await submitLeaderboardScore({
         mode: summary.mode,
         playerName: trimmed,

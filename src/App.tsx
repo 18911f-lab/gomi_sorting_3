@@ -1252,7 +1252,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
 
       {/* Clean OGP capture frame (?view=ogp): title + live 3D background only */}
       {ogpMode && hud?.phase === 'title' && (
-        <div className="fixed inset-0 z-30 flex flex-col items-center justify-start pt-[5.5vh] sm:pt-[6.5vh] px-4 pointer-events-none select-none">
+        <div className="fixed inset-0 z-30 flex flex-col items-center justify-end pb-[6vh] sm:pb-[7vh] px-4 pointer-events-none select-none">
           <div className="text-center max-w-full">
             <div
               className="text-[clamp(0.7rem,2.4vw,1rem)] font-bold tracking-[0.2em] text-amber-300 mb-1.5 whitespace-nowrap"

@@ -476,6 +476,26 @@ export class ScoreboardCanvas {
     this.draw(0, 90, 0, false, false, '');
   }
 
+  public drawBlank() {
+    if (this.lastKey === '__blank__') return;
+    this.lastKey = '__blank__';
+
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+
+    ctx.fillStyle = '#070e16';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle LED scanline grid so the jumbotron still feels physical
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = 0; y < H; y += 8) {
+      ctx.fillRect(0, y, W, 2);
+    }
+
+    this.texture.needsUpdate = true;
+  }
+
   public draw(
     score: number,
     timeLeft: number,

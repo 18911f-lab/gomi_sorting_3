@@ -1226,6 +1226,9 @@ export class TrashDunkEngine {
         this.camera.lookAt(this.camLook);
         this.camera.updateProjectionMatrix();
       }
+      this.arena.scoreboard.drawBlank();
+    } else if (!active) {
+      this.updateScoreboard(performance.now());
     }
   }
 
@@ -3621,6 +3624,10 @@ export class TrashDunkEngine {
   }
 
   private updateScoreboard(now: number) {
+    if (this.ogpMode && this.phase === 'title') {
+      this.arena.scoreboard.drawBlank();
+      return;
+    }
     const urgent =
       this.phase === 'playing' && this.timeLeft <= 15 && Math.floor(now / 220) % 2 === 0;
     this.arena.scoreboard.draw(

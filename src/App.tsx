@@ -1252,16 +1252,16 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
 
       {/* Clean OGP capture frame (?view=ogp): title + live 3D background only */}
       {ogpMode && hud?.phase === 'title' && (
-        <div className="fixed inset-0 z-30 flex flex-col items-center justify-start pt-[14vh] sm:pt-[16vh] px-4 pointer-events-none select-none">
+        <div className="fixed inset-0 z-30 flex flex-col items-center justify-start pt-[10.5vh] landscape:pt-[7.5vh] px-4 pointer-events-none select-none">
           <div className="text-center max-w-full">
             <div
-              className="text-[clamp(0.7rem,2.4vw,1rem)] font-bold tracking-[0.2em] text-amber-300 mb-1.5 whitespace-nowrap"
+              className="text-[clamp(0.65rem,min(2.2vw,2.6vh),0.95rem)] font-bold tracking-[0.2em] text-amber-300 mb-1 whitespace-nowrap"
               style={{ textShadow: '0 2px 14px rgba(0,0,0,0.9)' }}
             >
               3D TRASH SORTING BASKETBALL
             </div>
             <h1
-              className="text-[clamp(2.25rem,8.5vw,5.75rem)] font-black tracking-tight text-white leading-none whitespace-nowrap"
+              className="text-[clamp(2.2rem,min(7.8vw,11vh),5rem)] font-black tracking-tight text-white leading-none whitespace-nowrap"
               style={{
                 textShadow: '0 5px 0 #0a1624, 0 14px 36px rgba(0,0,0,0.82)',
               }}

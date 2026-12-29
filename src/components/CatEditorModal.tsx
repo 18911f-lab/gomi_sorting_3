@@ -333,17 +333,24 @@ export function CatEditorModal({
                         </span>
                       </div>
                       <div className="text-[10px] text-slate-400 truncate">{cos.sub}</div>
+                      <div className="text-[10px] font-wa text-amber-200/80 leading-snug mt-0.5">
+                        {cos.flavor}
+                      </div>
                       {!unlocked && (
-                        <div className="mt-1">
-                          <div className="flex items-center justify-between text-[10px] text-slate-300">
-                            <span className="truncate">{cos.conditionLabel}</span>
-                            <span className="tabular-nums shrink-0 ml-1">{prog.label}</span>
+                        <div className="mt-1.5 space-y-0.5">
+                          <div className="text-[10px] font-bold text-rose-400 leading-snug">
+                            条件: {cos.conditionLabel}
                           </div>
-                          <div className="mt-0.5 h-1 rounded-full bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full bg-amber-400"
-                              style={{ width: `${pct}%` }}
-                            />
+                          <div className="text-[10px] text-slate-300 tabular-nums leading-tight">
+                            {prog.label}
+                          </div>
+                          <div className="pt-0.5">
+                            <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full bg-amber-400"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
                           </div>
                         </div>
                       )}

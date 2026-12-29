@@ -33,6 +33,7 @@ import {
   GamePhase,
   GameSummary,
   HARD_TRASH_KINDS,
+  HighlightClip,
   HudSnapshot,
   MODE_CONFIGS,
   PracticeResultInfo,
@@ -189,6 +190,11 @@ export class TrashDunkEngine {
   private nextCalloutId = 1;
   private nextComboEventId = 1;
   private comboEvent: HudSnapshot['comboEvent'] = null;
+  private highlights: HighlightClip[] = [];
+  private pendingHighlight: Omit<HighlightClip, 'id' | 'dataUrl'> | null = null;
+  private nextHighlightId = 1;
+  private highlightCaptureCanvas: HTMLCanvasElement | null = null;
+  private ambientHighlightCaptured = false;
 
   // State
   private phase: GamePhase = 'title';
@@ -860,6 +866,9 @@ export class TrashDunkEngine {
     this.scanLockPlayed = false;
     this.hasMoved = false;
     this.summary = null;
+    this.highlights = [];
+    this.pendingHighlight = null;
+    this.ambientHighlightCaptured = false;
     this.practiceStage = this.mode === 'practice' ? 'quiz' : null;
     this.practiceFlyP = 0;
     this.practiceSelected = 'burn';
@@ -934,6 +943,9 @@ export class TrashDunkEngine {
     this.comboEvent = null;
     this.nyanScale = 0;
     this.resetNyanTrail();
+    this.highlights = [];
+    this.pendingHighlight = null;
+    this.ambientHighlightCaptured = false;
     this.practiceStage = null;
     this.practiceResult = null;
     this.corridor?.resetDoors();
@@ -1683,6 +1695,57 @@ export class TrashDunkEngine {
     };
   }
 
+  private queueHighlight(label: string, sub: string, color: string, weight: number) {
+    if (!this.pendingHighlight || weight >= this.pendingHighlight.weight) {
+      this.pendingHighlight = { label, sub, color, weight };
+    }
+  }
+
+  private captureHighlightFrame(meta: Omit<HighlightClip, 'id' | 'dataUrl'>) {
+    const src = this.renderer?.domElement;
+    if (!src || src.width < 16 || src.height < 16) return;
+    try {
+      const targetW = 640;
+      const targetH = Math.max(240, Math.round((src.height / src.width) * targetW));
+      if (!this.highlightCaptureCanvas) {
+        this.highlightCaptureCanvas = document.createElement('canvas');
+      }
+      const c = this.highlightCaptureCanvas;
+      if (c.width !== targetW || c.height !== targetH) {
+        c.width = targetW;
+        c.height = targetH;
+      }
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(src, 0, 0, targetW, targetH);
+      const dataUrl = c.toDataURL('image/jpeg', 0.72);
+      if (!dataUrl || dataUrl.length < 1000) return;
+
+      const clip: HighlightClip = {
+        id: this.nextHighlightId++,
+        dataUrl,
+        ...meta,
+      };
+      if (this.highlights.length < 6) {
+        this.highlights.push(clip);
+      } else {
+        // Replace lowest-weight (or oldest tied) highlight so best moments stay
+        let worstIdx = 0;
+        for (let i = 1; i < this.highlights.length; i++) {
+          if (this.highlights[i].weight < this.highlights[worstIdx].weight) {
+            worstIdx = i;
+          }
+        }
+        if (meta.weight >= this.highlights[worstIdx].weight) {
+          this.highlights.splice(worstIdx, 1);
+          this.highlights.push(clip);
+        }
+      }
+    } catch {
+      // Ignore canvas readback failures (e.g., restricted GPU contexts)
+    }
+  }
+
   private addPopup(text: string, x: number, y: number, z: number, color: string, sub?: string) {
     this.popups.push({
       id: this.nextId++,
@@ -1858,6 +1921,20 @@ export class TrashDunkEngine {
         powerSlam,
         hoopCss,
       );
+      this.queueHighlight(
+        isFeverStart
+          ? 'FEVER突入!'
+          : entity.gold
+            ? '黄金ダンク!'
+            : powerSlam
+              ? 'POWER SLAM!'
+              : this.combo >= 3
+                ? `${this.combo}連続コンボ!`
+                : 'ナイスダンク!',
+        entity.kind.name,
+        hoopCss,
+        isFeverStart ? 10 : entity.gold ? 8 : powerSlam ? 7 : this.combo >= 3 ? 6 : 3,
+      );
 
       this.scene.remove(entity.shadow);
       entity.shadow.geometry?.dispose();
@@ -1991,6 +2068,7 @@ export class TrashDunkEngine {
       misses,
       newlyUnlockedCostumes: newlyUnlocked.map((id) => getCostumeOption(id).label),
       newlyUnlockedTitles,
+      highlights: [...this.highlights].sort((a, b) => a.id - b.id),
     };
     this.emitHud();
   }
@@ -2035,6 +2113,24 @@ export class TrashDunkEngine {
       this.update(rawDt, now);
       if (this.renderer) {
         this.renderer.render(this.scene, this.camera);
+        if (this.pendingHighlight) {
+          const meta = this.pendingHighlight;
+          this.pendingHighlight = null;
+          this.captureHighlightFrame(meta);
+        } else if (
+          this.phase === 'playing' &&
+          !this.ambientHighlightCaptured &&
+          this.highlights.length === 0 &&
+          this.elapsed > 4.5
+        ) {
+          this.ambientHighlightCaptured = true;
+          this.captureHighlightFrame({
+            label: this.mode === 'practice' ? '障子道場 稽古中!' : '試合ハイライト',
+            sub: this.mode === 'practice' ? `第${this.practiceRoom}の間` : `${this.score}点`,
+            color: this.mode === 'practice' ? '#f3d98b' : '#38bdf8',
+            weight: 1,
+          });
+        }
       } else if (this.swRenderer) {
         this.swRenderer.hoopRefs = this.hoops.map((h) => ({ x: h.x, category: h.category }));
         this.swRenderer.render(this.scene, this.camera, {
@@ -2499,6 +2595,18 @@ export class TrashDunkEngine {
                 Boolean(cur?.gold),
                 true,
                 hoopCss,
+              );
+              this.queueHighlight(
+                isFeverStart
+                  ? 'FEVER突入!'
+                  : cur?.gold
+                    ? '黄金の障子破り!'
+                    : this.combo >= 3
+                      ? `${this.combo}連破!`
+                      : '見事、突破!',
+                cur?.kind.name ?? `第${this.practiceRoom}の間`,
+                hoopCss,
+                isFeverStart ? 10 : cur?.gold ? 8 : this.combo >= 3 ? 6 : 4,
               );
             } else {
               this.audio.playShojiBreak(1, false);

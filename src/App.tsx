@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, HelpCircle, Hexagon, Package, Pause, Recycle, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
 import { AssetReviewPage } from './components/AssetReviewPage';
 import { CatEditorModal, CatEditorTab } from './components/CatEditorModal';
+import { DancingCatModal } from './components/DancingCatModal';
 import { DojoCodexModal } from './components/DojoCodexModal';
 import { OnboardingModal } from './components/OnboardingModal';
 import { PauseOverlay, ResultOverlay, TitleOverlay } from './components/Overlays';
@@ -46,6 +47,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [dictOpen, setDictOpen] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
+  const [dancingCatOpen, setDancingCatOpen] = useState(false);
   const [codexSummary, setCodexSummary] = useState(() => getCodexSummary());
   const [unlockToast, setUnlockToast] = useState<{ titles: string[]; seal: string } | null>(null);
   const [catEditorOpen, setCatEditorOpen] = useState(false);
@@ -74,6 +76,9 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const [dojoRevealKey, setDojoRevealKey] = useState<string | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const [lastMatchMode, setLastMatchMode] = useState<Exclude<GameMode, 'practice'>>('standard');
+  const bestAtMatchStartRef = useRef<number>(0);
+  const bestToastShownRef = useRef<boolean>(false);
+  const [newBestToast, setNewBestToast] = useState<number | null>(null);
 
   const toggleDojoPromptAnim = () => {
     setDojoPromptAnim((prev) => {
@@ -188,6 +193,31 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     }
   }, [hudPhase, hudMode, hudPracticeKey, dojoScrollOpen, showDojoScrollOnStart, practiceTourDone, practiceTourOpen]);
 
+  // Mid-game NEW BEST! hype toast when player overtakes their stored best score
+  const hudScore = hud?.score ?? 0;
+  const hudBestScore = hud?.bestScore ?? 0;
+  useEffect(() => {
+    if (hudPhase === 'title' || hudPhase === 'finished') {
+      bestAtMatchStartRef.current = hudBestScore;
+      bestToastShownRef.current = false;
+      if (hudPhase === 'title') setNewBestToast(null);
+      return;
+    }
+    if (hudPhase !== 'playing' || hudMode === 'practice') return;
+    if (hudScore === 0) {
+      bestAtMatchStartRef.current = hudBestScore;
+      bestToastShownRef.current = false;
+      return;
+    }
+    const targetBest = bestAtMatchStartRef.current;
+    if (!bestToastShownRef.current && targetBest > 0 && hudScore > targetBest) {
+      bestToastShownRef.current = true;
+      setNewBestToast(hudScore);
+      const timer = window.setTimeout(() => setNewBestToast(null), 2450);
+      return () => window.clearTimeout(timer);
+    }
+  }, [hudPhase, hudMode, hudScore, hudBestScore]);
+
   // Touch joystick state (DOM ref driven for zero latency)
   const stickRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
@@ -210,6 +240,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     dictOpen ||
     codexOpen ||
     catEditorOpen ||
+    dancingCatOpen ||
     dojoScrollOpen ||
     practiceTourOpen ||
     onboardingMode !== 'closed';
@@ -219,9 +250,14 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   }, [anyModalOpen]);
 
   useEffect(() => {
-    if (!dictOpen && !codexOpen && !catEditorOpen && !practiceTourOpen && onboardingMode === 'closed') return;
+    if (!dictOpen && !codexOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.defaultPrevented) return;
+      if (dancingCatOpen) {
+        e.preventDefault();
+        setDancingCatOpen(false);
+        return;
+      }
       if (document.querySelector('[data-nested-modal="true"]')) return;
       e.preventDefault();
       if (dictOpen) setDictOpen(false);
@@ -238,7 +274,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     };
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
-  }, [dictOpen, codexOpen, catEditorOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
+  }, [dictOpen, codexOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hud || hud.phase !== 'playing' || dojoScrollOpen || practiceTourOpen) return;
@@ -312,6 +348,19 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const isPractice = hud?.mode === 'practice';
   const inPracticeQuiz = Boolean(isPlaying && isPractice);
   const urgentTime = Boolean(isPlaying && !isPractice && hud && hud.timeLeft <= 15);
+  const finalCountdownNum =
+    isPlaying && !isPractice && hud && hud.timeLeft > 0 && hud.timeLeft <= 5
+      ? Math.ceil(hud.timeLeft)
+      : null;
+  const resultCelebrateKey =
+    hud?.phase === 'finished' &&
+    hud.summary &&
+    (hud.summary.isNewRecord ||
+      hud.summary.rank === 'S+' ||
+      hud.summary.rank === 'S' ||
+      (hud.summary.missCount === 0 && hud.summary.okCount >= 5))
+      ? `${hud.summary.mode}-${hud.summary.score}-${hud.summary.okCount}-${hud.summary.maxCombo}`
+      : null;
   const showHintBadge = hud?.held && hud.held.scanned && !isPractice;
 
   const shakePx = isPlaying && hud ? hud.shakeAmount * hud.shakeAmount * 12 : 0;
@@ -336,6 +385,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         fever={Boolean(isPlaying && hud?.fever)}
         feverIntensity={hud?.feverIntensity ?? 0}
         active={Boolean(isPlaying)}
+        celebrateKey={resultCelebrateKey}
       />
 
       {/* Brief impact flash burst */}
@@ -363,6 +413,35 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
           />
           <div className="fever-frame fixed inset-0 pointer-events-none z-10" />
         </>
+      )}
+
+      {/* Pulsing crimson edge vignette in the final 15 seconds */}
+      {urgentTime && (
+        <div className="urgent-vignette fixed inset-0 pointer-events-none z-[11]" />
+      )}
+
+      {/* Dramatic center countdown pulse in the final 5 seconds */}
+      {finalCountdownNum !== null && (
+        <div
+          key={`cd-${finalCountdownNum}`}
+          className="countdown-pulse fixed left-1/2 top-[44%] z-[16] pointer-events-none font-num text-[96px] sm:text-[136px] font-black text-rose-400 leading-none select-none"
+          style={{
+            textShadow: '0 6px 0 rgba(0,0,0,0.65), 0 0 36px rgba(244,63,94,0.8)',
+          }}
+        >
+          {finalCountdownNum}
+        </div>
+      )}
+
+      {/* Golden mid-game NEW BEST! hype banner */}
+      {isPlaying && newBestToast !== null && (
+        <div
+          key={`new-best-${newBestToast}`}
+          className="new-best-toast fixed left-1/2 z-[24] pointer-events-none whitespace-nowrap px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 border-2 border-white text-slate-950 font-num text-xs sm:text-sm font-black tracking-wider shadow-[0_8px_28px_rgba(251,191,36,0.75)]"
+          style={{ top: 'calc(54px + env(safe-area-inset-top, 0px))' }}
+        >
+          NEW BEST! 自己ベスト突破
+        </div>
       )}
 
       {/* World-space goal labels above backboards */}
@@ -1068,6 +1147,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
             setOnboardingMode('tour');
           }}
           onOpenNotice={() => setOnboardingMode('notice')}
+          onOpenDancingCat={() => setDancingCatOpen(true)}
         />
       )}
 
@@ -1171,6 +1251,8 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         <ResultOverlay
           summary={hud.summary}
           playerName={playerName}
+          catName={getCatDisplayName(catConfig)}
+          equippedTitle={codexSummary.equippedTitle}
           onReplay={() => engineRef.current?.startGame(hud.mode)}
           onTitle={() => engineRef.current?.returnToTitle()}
           onOpenDict={() => setDictOpen(true)}
@@ -1185,6 +1267,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
             setCatEditorOpen(true);
             engineRef.current?.setPreviewMode(true);
           }}
+          onOpenDancingCat={() => setDancingCatOpen(true)}
         />
       )}
 
@@ -1221,6 +1304,23 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
           onOpenAssetReview={() => {
             setDictOpen(false);
             onOpenAssetReview();
+          }}
+        />
+      )}
+
+      {dancingCatOpen && (
+        <DancingCatModal
+          catConfig={catConfig}
+          playerName={playerName}
+          onEquipFugou={() => {
+            const next: CatConfig = { ...catConfig, costume: 'fugou' };
+            setCatConfig(next);
+            setProgress(loadPlayerProgress());
+            engineRef.current?.setCatConfig(next, false, true);
+          }}
+          onClose={() => {
+            setProgress(loadPlayerProgress());
+            setDancingCatOpen(false);
           }}
         />
       )}

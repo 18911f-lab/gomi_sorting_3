@@ -1,4 +1,11 @@
-import { ArrowLeftRight, Award, BookOpen, Cat, HelpCircle, Pause, Play, RotateCcw, ScrollText, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeftRight, Award, BookOpen, Cat, Check, Copy, Download, Eye, EyeOff, HelpCircle, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Trophy } from 'lucide-react';
+import {
+  buildShareText,
+  buildTwitterIntentUrl,
+  getResultQuip,
+  renderShareCardBlob,
+} from '../game/shareCard';
 import { SHIBUYA_META } from '../game/shibuyaData';
 import { CATEGORY_META, GameMode, GameSummary, MODE_CONFIGS } from '../game/types';
 
@@ -26,6 +33,7 @@ interface TitleOverlayProps {
   onOpenCatEditor: () => void;
   onOpenOnboarding: () => void;
   onOpenNotice: () => void;
+  onOpenDancingCat: () => void;
 }
 
 const MATCH_MODES: MatchMode[] = ['standard', 'hard', 'blitz'];
@@ -52,6 +60,7 @@ export function TitleOverlay({
   onOpenCatEditor,
   onOpenOnboarding,
   onOpenNotice,
+  onOpenDancingCat,
 }: TitleOverlayProps) {
   const isDojoSide = mode === 'practice';
   const matchCfg = MODE_CONFIGS[matchMode];
@@ -423,7 +432,7 @@ export function TitleOverlay({
                   </button>
                 </div>
 
-                <div className="mt-2.5 pt-2 border-t border-white/10 text-center">
+                <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     tabIndex={isDojoSide ? -1 : 0}
@@ -431,6 +440,15 @@ export function TitleOverlay({
                     className="text-[11px] font-bold text-slate-400 hover:text-slate-200 underline decoration-white/20 underline-offset-2 cursor-pointer"
                   >
                     ※非公式ファンメイド・ご案内
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onOpenDancingCat}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-fuchsia-300 hover:text-fuchsia-200 cursor-pointer whitespace-nowrap"
+                  >
+                    <Music2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    ダンスするネコを眺める
                   </button>
                 </div>
               </div>
@@ -541,7 +559,7 @@ export function TitleOverlay({
                   </button>
                 </div>
 
-                <div className="mt-2.5 pt-2 border-t border-[#c89e4b]/25 text-center">
+                <div className="mt-2.5 pt-2 border-t border-[#c89e4b]/25 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     tabIndex={isDojoSide ? 0 : -1}
@@ -549,6 +567,15 @@ export function TitleOverlay({
                     className="font-wa text-[11px] font-bold text-[#efe3c8]/65 hover:text-[#faf2de] underline decoration-[#c89e4b]/35 underline-offset-2 cursor-pointer"
                   >
                     ※非公式ファンメイド・ご案内
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onOpenDancingCat}
+                    className="inline-flex items-center gap-1 font-wa text-[11px] font-bold text-fuchsia-300 hover:text-fuchsia-200 cursor-pointer whitespace-nowrap"
+                  >
+                    <Music2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    ダンス猫を眺める
                   </button>
                 </div>
               </div>
@@ -660,22 +687,124 @@ export function PauseOverlay({
 interface ResultOverlayProps {
   summary: GameSummary;
   playerName?: string;
+  catName?: string;
+  equippedTitle?: string | null;
   onReplay: () => void;
   onTitle: () => void;
   onOpenDict: () => void;
   onOpenCodex: () => void;
   onOpenCostumes: () => void;
+  onOpenDancingCat: () => void;
 }
 
 export function ResultOverlay({
   summary,
   playerName,
+  catName,
+  equippedTitle,
   onReplay,
   onTitle,
   onOpenDict,
   onOpenCodex,
   onOpenCostumes,
+  onOpenDancingCat,
 }: ResultOverlayProps) {
+  const [copied, setCopied] = useState(false);
+  const [cardStatus, setCardStatus] = useState<'idle' | 'generating' | 'saved' | 'shared' | 'error'>('idle');
+  const highlights = summary.highlights ?? [];
+  const hasHighlights = highlights.length > 0;
+  const [highlightIdx, setHighlightIdx] = useState(0);
+  const [hideCard, setHideCard] = useState(false);
+
+  useEffect(() => {
+    setHighlightIdx(0);
+    setHideCard(false);
+  }, [summary]);
+
+  useEffect(() => {
+    if (highlights.length <= 1) return;
+    const id = window.setInterval(() => {
+      setHighlightIdx((i) => (i + 1) % highlights.length);
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [highlights.length]);
+
+  const activeHighlight = hasHighlights ? highlights[highlightIdx % highlights.length] : null;
+
+  const quip = useMemo(() => getResultQuip(summary), [summary]);
+  const shareText = useMemo(
+    () => buildShareText(summary, { playerName, catName, equippedTitle }),
+    [summary, playerName, catName, equippedTitle],
+  );
+  const xIntentUrl = useMemo(() => buildTwitterIntentUrl(shareText), [shareText]);
+
+  const handleCopy = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = shareText;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleShareCard = async () => {
+    if (cardStatus === 'generating') return;
+    setCardStatus('generating');
+    try {
+      const blob = await renderShareCardBlob(summary, { playerName, catName, equippedTitle });
+      if (!blob) {
+        setCardStatus('error');
+        window.setTimeout(() => setCardStatus('idle'), 2200);
+        return;
+      }
+      const fileName = `bunbetsu-dunk-${summary.mode}-${summary.score}.png`;
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+      };
+      const file = typeof File !== 'undefined' ? new File([blob], fileName, { type: 'image/png' }) : null;
+      if (file && nav.canShare?.({ files: [file] }) && typeof nav.share === 'function') {
+        try {
+          await nav.share({ files: [file], text: shareText });
+          setCardStatus('shared');
+          window.setTimeout(() => setCardStatus('idle'), 2200);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            setCardStatus('idle');
+            return;
+          }
+          // Fall through to PNG download if Web Share rejects
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setCardStatus('saved');
+      window.setTimeout(() => setCardStatus('idle'), 2400);
+    } catch {
+      setCardStatus('error');
+      window.setTimeout(() => setCardStatus('idle'), 2200);
+    }
+  };
+
   const rankColor =
     summary.rank === 'S+' || summary.rank === 'S'
       ? 'text-amber-300'
@@ -686,9 +815,87 @@ export function ResultOverlay({
           : 'text-slate-300';
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#060f19]/82 p-4">
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#0a1724] p-6 shadow-2xl">
-        <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4 mb-4">
+    <div
+      className={`fixed inset-0 z-30 flex items-center justify-center p-4 overflow-hidden ${
+        hasHighlights ? 'bg-[#060f19]/58' : 'bg-[#060f19]/82'
+      }`}
+    >
+      {/* Background cinematic highlight reel slideshow */}
+      {hasHighlights && (
+        <div className="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+          {highlights.map((clip, i) => {
+            const isActive = i === highlightIdx % highlights.length;
+            return (
+              <img
+                key={clip.id}
+                src={clip.dataUrl}
+                alt=""
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                  isActive ? 'opacity-100' : 'opacity-0'
+                } ${isActive ? (i % 2 === 0 ? 'highlight-ken-burns-a' : 'highlight-ken-burns-b') : ''}`}
+              />
+            );
+          })}
+          <div
+            className={`absolute inset-0 transition-colors duration-300 ${
+              hideCard
+                ? 'bg-[radial-gradient(ellipse_at_50%_50%,transparent_48%,rgba(5,10,18,0.52)_100%)]'
+                : 'bg-[radial-gradient(ellipse_at_50%_50%,rgba(6,15,25,0.42)_0%,rgba(6,15,25,0.72)_100%)]'
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Highlight reel caption + peek toggle */}
+      {activeHighlight && (
+        <div
+          className="fixed left-3 right-3 sm:left-5 sm:right-5 z-[32] flex items-center justify-between gap-2 pointer-events-none"
+          style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
+        >
+          <div
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/68 border border-white/20 backdrop-blur-sm text-xs font-bold text-white shadow-lg max-w-[70%]"
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: activeHighlight.color, boxShadow: `0 0 8px ${activeHighlight.color}` }}
+            />
+            <span className="font-num text-[10px] text-amber-300 shrink-0 tabular-nums">
+              {String((highlightIdx % highlights.length) + 1).padStart(2, '0')}/{String(highlights.length).padStart(2, '0')}
+            </span>
+            <span className="font-black truncate" style={{ color: activeHighlight.color }}>
+              {activeHighlight.label}
+            </span>
+            <span className="text-slate-200 truncate hidden sm:inline">
+              {activeHighlight.sub}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setHideCard((v) => !v)}
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/68 hover:bg-black/88 border border-white/25 text-white text-xs font-bold cursor-pointer whitespace-nowrap shadow-lg"
+          >
+            {hideCard ? (
+              <>
+                <Eye className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                結果を表示
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+                ハイライト全画面
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      <div
+        className={`relative z-[31] w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl border border-white/15 p-5 sm:p-6 shadow-2xl transition-all duration-300 ${
+          hasHighlights ? 'bg-[#0a1724]/88 backdrop-blur-md' : 'bg-[#0a1724]'
+        } ${hideCard ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'}`}
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3.5 mb-3">
           <div>
             <div className="text-xs text-slate-400 font-bold">
               {playerName?.trim() ? `${playerName.trim()} · ` : ''}
@@ -708,7 +915,7 @@ export function ResultOverlay({
               )}
             </div>
           </div>
-          <div className="text-center shrink-0">
+          <div className="text-center shrink-0 rank-stamp-in">
             <div className="text-[11px] font-bold text-slate-400">RANK</div>
             <div className={`font-num text-5xl font-black leading-none ${rankColor}`}>
               {summary.rank}
@@ -716,8 +923,19 @@ export function ResultOverlay({
           </div>
         </div>
 
+        {/* Shareable one-liner / memeable highlight */}
+        <div
+          className={`mb-3.5 rounded-lg border px-3 py-2 text-center text-xs sm:text-sm font-extrabold leading-snug ${
+            summary.mode === 'practice'
+              ? 'border-[#e5c46c]/55 bg-[#2a1b14]/85 text-[#f3d98b] font-wa'
+              : 'border-sky-400/35 bg-sky-500/10 text-sky-100'
+          }`}
+        >
+          「{quip}」
+        </div>
+
         {/* Clean unboxed stats row */}
-        <div className="grid grid-cols-3 gap-3 text-center mb-5 py-2 border-b border-white/10">
+        <div className="grid grid-cols-3 gap-3 text-center mb-4 py-2 border-b border-white/10">
           <div>
             <div className="text-[11px] text-slate-400">最大コンボ</div>
             <div className="font-num text-xl font-bold text-white tabular-nums">
@@ -838,6 +1056,56 @@ export function ResultOverlay({
           )}
         </div>
 
+        {/* Viral SNS share row */}
+        <div className="mb-3 grid grid-cols-[1fr_auto_auto] gap-2">
+          <a
+            href={xIntentUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2.5 px-3.5 rounded-xl bg-black hover:bg-neutral-900 border border-white/25 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Xで結果をシェア
+          </a>
+          <button
+            type="button"
+            onClick={handleShareCard}
+            disabled={cardStatus === 'generating'}
+            title="結果カード画像(1200×630)を保存・共有"
+            className="py-2.5 px-3 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-60 transition-colors"
+          >
+            {cardStatus === 'saved' || cardStatus === 'shared' ? (
+              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {cardStatus === 'generating'
+                ? '作成中'
+                : cardStatus === 'saved'
+                  ? '保存済'
+                  : cardStatus === 'shared'
+                    ? '共有済'
+                    : cardStatus === 'error'
+                      ? '失敗'
+                      : '画像保存'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            title="シェア文面をコピー"
+            className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-100 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+          >
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{copied ? 'コピー済' : 'コピー'}</span>
+          </button>
+        </div>
+
         <div className="flex gap-2.5">
           <button
             onClick={onReplay}
@@ -850,8 +1118,17 @@ export function ResultOverlay({
             </kbd>
           </button>
           <button
+            type="button"
+            onClick={onOpenDancingCat}
+            title="意味はないけどダンスするネコを眺める"
+            className="py-3 px-3.5 rounded-xl bg-fuchsia-700/85 hover:bg-fuchsia-600 border border-fuchsia-300/40 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <Music2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            踊る猫
+          </button>
+          <button
             onClick={onTitle}
-            className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+            className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
           >
             タイトル
           </button>

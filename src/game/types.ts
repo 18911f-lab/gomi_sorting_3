@@ -132,6 +132,15 @@ export interface MissEntry {
   count: number;
 }
 
+export interface HighlightClip {
+  id: number;
+  dataUrl: string;
+  label: string;
+  sub: string;
+  color: string;
+  weight: number;
+}
+
 export interface GameSummary {
   mode: GameMode;
   hoopCount: 2 | 4;
@@ -149,6 +158,7 @@ export interface GameSummary {
   misses: MissEntry[];
   newlyUnlockedCostumes: string[];
   newlyUnlockedTitles?: string[];
+  highlights?: HighlightClip[];
 }
 
 export function calcRank(score: number, mode: GameMode): GameSummary['rank'] {

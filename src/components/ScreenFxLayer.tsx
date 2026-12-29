@@ -67,13 +67,21 @@ interface ScreenFxLayerProps {
   fever: boolean;
   feverIntensity: number;
   active: boolean;
+  celebrateKey?: string | null;
 }
 
-export function ScreenFxLayer({ comboEvent, fever, feverIntensity, active }: ScreenFxLayerProps) {
+export function ScreenFxLayer({
+  comboEvent,
+  fever,
+  feverIntensity,
+  active,
+  celebrateKey = null,
+}: ScreenFxLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<ScreenParticle[]>([]);
   const ringsRef = useRef<ScreenRing[]>([]);
   const lastEventIdRef = useRef<number>(0);
+  const lastCelebrateRef = useRef<string | null>(null);
   const feverRef = useRef({ fever: false, intensity: 0, active: false });
   const reducedMotionRef = useRef(false);
 
@@ -215,6 +223,66 @@ export function ScreenFxLayer({ comboEvent, fever, feverIntensity, active }: Scr
       particles.splice(0, particles.length - 360);
     }
   }, [comboEvent, active]);
+
+  // Spawn celebratory confetti eruption when result screen opens on a high-note finish
+  useEffect(() => {
+    if (!celebrateKey) {
+      lastCelebrateRef.current = null;
+      return;
+    }
+    if (celebrateKey === lastCelebrateRef.current || reducedMotionRef.current) return;
+    lastCelebrateRef.current = celebrateKey;
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const particles = particlesRef.current;
+    const rings = ringsRef.current;
+    const palette = [...GOLD_PALETTE, ...NEON_PALETTE];
+
+    rings.push({
+      x: w * 0.5,
+      y: h * 0.36,
+      r: 24,
+      maxR: Math.max(w, h) * 0.48,
+      color: '#fde047',
+      life: 0,
+      maxLife: 0.72,
+      lineWidth: 9,
+    });
+
+    for (const side of [-1, 1]) {
+      const sx = side < 0 ? 18 : w - 18;
+      const sy = h * 0.82;
+      for (let i = 0; i < 42; i++) {
+        const aimAngle =
+          side < 0
+            ? -Math.PI * (0.2 + Math.random() * 0.24)
+            : -Math.PI * (0.56 + Math.random() * 0.24);
+        const spd = 520 + Math.random() * 500;
+        const kind: ScreenParticle['kind'] = i % 3 === 0 ? 'star' : i % 3 === 1 ? 'ribbon' : 'confetti';
+        particles.push({
+          x: sx,
+          y: sy,
+          vx: Math.cos(aimAngle) * spd,
+          vy: Math.sin(aimAngle) * spd,
+          size: kind === 'star' ? 8 + Math.random() * 9 : 6 + Math.random() * 6,
+          color: palette[(i + (side > 0 ? 3 : 0)) % palette.length],
+          alpha: 1,
+          life: 0,
+          maxLife: 1.35 + Math.random() * 0.9,
+          gravity: 480,
+          drag: 0.98,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 16,
+          kind,
+        });
+      }
+    }
+
+    if (particles.length > 380) {
+      particles.splice(0, particles.length - 380);
+    }
+  }, [celebrateKey]);
 
   // Animation loop
   useEffect(() => {
@@ -378,7 +446,7 @@ export function ScreenFxLayer({ comboEvent, fever, feverIntensity, active }: Scr
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 z-[15] pointer-events-none"
+      className={`fixed inset-0 pointer-events-none ${celebrateKey ? 'z-[34]' : 'z-[15]'}`}
     />
   );
 }

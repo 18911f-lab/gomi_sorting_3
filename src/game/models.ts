@@ -965,6 +965,114 @@ function buildCostume(
     trimBack.position.set(0, 0.72, -1.04);
     trimBack.rotation.x = -0.22;
     g.add(trimBack);
+  } else if (costume === 'fugou') {
+    // Extravagant billionaire (富豪) costume: silk top hat, golden monocle, royal velvet coat & diamond bow tie!
+    const blackSilkMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.28,
+      metalness: 0.22,
+    });
+    const velvetMat = new THREE.MeshStandardMaterial({
+      color: 0x4c1d95,
+      roughness: 0.62,
+      metalness: 0.08,
+    });
+    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.24,
+      metalness: 0.9,
+      roughness: 0.16,
+    });
+    const diamondMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 0.45,
+      metalness: 0.35,
+      roughness: 0.08,
+    });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.05,
+      metalness: 0.4,
+    });
+    const plushMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.92 });
+
+    // Jaunty tall silk top hat with crimson band & diamond brooch
+    const hat = new THREE.Group();
+    hat.position.set(0.06, 0.98, 0.42);
+    hat.rotation.z = -0.14;
+    hat.rotation.x = 0.06;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.045, 22), blackSilkMat);
+    brim.castShadow = castShadow;
+    hat.add(brim);
+    const brimTrim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.016, 8, 24), goldMat);
+    brimTrim.rotation.x = Math.PI * 0.5;
+    hat.add(brimTrim);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.48, 22), blackSilkMat);
+    cyl.position.y = 0.25;
+    cyl.castShadow = castShadow;
+    hat.add(cyl);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.245, 0.085, 22), crimsonMat);
+    band.position.y = 0.07;
+    hat.add(band);
+    const hatGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), diamondMat);
+    hatGem.position.set(0, 0.08, 0.25);
+    hat.add(hatGem);
+    g.add(hat);
+
+    // Gleaming golden monocle over the right eye + tiny chain
+    const monocle = new THREE.Group();
+    monocle.position.set(0.22, 0.72, 0.89);
+    monocle.rotation.y = 0.16;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.02, 10, 22), goldMat);
+    monocle.add(rim);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.105, 18), lensMat);
+    lens.position.z = -0.005;
+    monocle.add(lens);
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), goldMat);
+    chain.position.set(0.12, -0.15, -0.03);
+    chain.rotation.z = 0.22;
+    monocle.add(chain);
+    g.add(monocle);
+
+    // Deep-purple billionaire velvet cape with plush fur collar & gold trim
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 1.24), velvetMat);
+    cape.position.set(0, 0.87, -0.45);
+    cape.rotation.x = -0.22;
+    cape.castShadow = castShadow;
+    g.add(cape);
+    const furCollar = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.12, 0.22), plushMat);
+    furCollar.position.set(0, 0.99, 0.06);
+    furCollar.rotation.x = -0.22;
+    g.add(furCollar);
+    const hemGold = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.15), goldMat);
+    hemGold.position.set(0, 0.72, -1.04);
+    hemGold.rotation.x = -0.22;
+    g.add(hemGold);
+    for (const sx of [-0.52, 0.52]) {
+      const epaulette = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), goldMat);
+      epaulette.position.set(sx, 0.96, -0.02);
+      epaulette.scale.set(1.2, 0.65, 1.0);
+      g.add(epaulette);
+    }
+
+    // Golden bow tie & diamond medallion on the chest
+    const bow = new THREE.Group();
+    bow.position.set(0, 0.34, 0.94);
+    for (const sx of [-1, 1] as const) {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.19, 6), goldMat);
+      wing.rotation.z = sx * Math.PI * 0.5;
+      wing.position.x = sx * 0.1;
+      bow.add(wing);
+    }
+    const knot = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), diamondMat);
+    knot.position.z = 0.03;
+    bow.add(knot);
+    g.add(bow);
   } else if (costume === 'sennin') {
     // Dojo-exclusive Hermit Master (仙人) costume sculpted for the baguette tsuchineko loaf!
     const whiskerWhite = new THREE.MeshStandardMaterial({

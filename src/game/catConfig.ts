@@ -13,6 +13,7 @@ export type CatCostumeId =
   | 'firefighter'
   | 'eco'
   | 'goldking'
+  | 'fugou'
   | 'sennin';
 export type CatChonk = 'slim' | 'normal' | 'chonky';
 
@@ -24,6 +25,7 @@ export interface PlayerProgress {
   maxCombo: number;
   bestScore: number;
   gamesPlayed: number;
+  catWatchSec: number;
 }
 
 export interface CatCostumeOption {
@@ -31,6 +33,7 @@ export interface CatCostumeOption {
   label: string;
   sub: string;
   conditionLabel: string;
+  flavor: string;
   swatch: string;
   dojoOnly?: boolean;
 }
@@ -236,6 +239,7 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: 'なし',
     sub: 'いつもの姿',
     conditionLabel: '最初から',
+    flavor: 'ありのままが一番、たぶん、おそらく',
     swatch: '#64748b',
   },
   {
@@ -243,6 +247,7 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: '作業員',
     sub: '安全ヘルム＆反射帯',
     conditionLabel: '最初から',
+    flavor: 'ご安全に！まずは朝のゴミ出しから',
     swatch: '#facc15',
   },
   {
@@ -250,6 +255,7 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: 'エース選手',
     sub: 'ハチマキ＆背番号7',
     conditionLabel: '累計10回正解 / コンボ5',
+    flavor: '左手はそえるだけ、右手は分別するだけ',
     swatch: '#ef4444',
   },
   {
@@ -257,6 +263,7 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: '消防士',
     sub: '防火ヘルム＆黄ライン',
     conditionLabel: '可燃ごみ 累計10回正解',
+    flavor: '燃えるゴミにも、燃える魂にも、備えあり',
     swatch: '#dc2626',
   },
   {
@@ -264,6 +271,7 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: 'エコ隊員',
     sub: 'エコ帽＆緑マント',
     conditionLabel: '資源ごみ 累計10回正解',
+    flavor: '洗って、乾かして、つぶして、そしてダンク',
     swatch: '#10b981',
   },
   {
@@ -271,6 +279,7 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: '博士',
     sub: '角帽＆丸メガネ＆蝶ネクタイ',
     conditionLabel: '累計25回正解',
+    flavor: '分別とは宇宙の秩序を取り戻す営みである',
     swatch: '#334155',
   },
   {
@@ -278,13 +287,23 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     label: '黄金王',
     sub: '王冠＆ロイヤルマント',
     conditionLabel: '黄金5回 / BEST2500',
+    flavor: 'すべてのゴミを資源に変える、それが王の度量',
     swatch: '#fbbf24',
+  },
+  {
+    id: 'fugou',
+    label: '富豪',
+    sub: 'シルクハット＆モノクル＆深紫コート',
+    conditionLabel: '2分以上ネコを眺める',
+    flavor: '富豪はゆとりのある時間を貴ぶ',
+    swatch: '#facc15',
   },
   {
     id: 'sennin',
     label: '仙人',
     sub: '白眉＆ひげ＆羽織＆巻物',
     conditionLabel: '道場専用',
+    flavor: '道に迷えば、まず障子を破ってみよ',
     swatch: '#273558',
     dojoOnly: true,
   },
@@ -428,6 +447,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   maxCombo: 0,
   bestScore: 0,
   gamesPlayed: 0,
+  catWatchSec: 0,
 };
 
 export function loadPlayerProgress(): PlayerProgress {
@@ -441,6 +461,7 @@ export function loadPlayerProgress(): PlayerProgress {
     maxCombo: Math.max(0, Number(p.maxCombo) || 0),
     bestScore: Math.max(0, Number(p.bestScore) || 0),
     gamesPlayed: Math.max(0, Number(p.gamesPlayed) || 0),
+    catWatchSec: Math.max(0, Number(p.catWatchSec) || 0),
   };
 }
 
@@ -463,6 +484,8 @@ export function isCostumeUnlocked(id: CatCostumeId, p: PlayerProgress): boolean 
       return p.totalDunks >= 25;
     case 'goldking':
       return p.totalGoldOk >= 5 || p.bestScore >= 2500;
+    case 'fugou':
+      return p.catWatchSec >= 120;
     case 'sennin':
       return true;
   }
@@ -490,6 +513,12 @@ export function getCostumeProgress(
       return p.bestScore >= 2500
         ? { current: 5, target: 5, label: 'BEST 2500達成' }
         : { current: Math.min(5, p.totalGoldOk), target: 5, label: `黄金 ${Math.min(5, p.totalGoldOk)}/5` };
+    case 'fugou':
+      return {
+        current: Math.min(120, p.catWatchSec),
+        target: 120,
+        label: `眺めた時間 ${Math.min(120, p.catWatchSec)}/120秒`,
+      };
     case 'sennin':
       return { current: 1, target: 1, label: '道場専用' };
   }
@@ -515,6 +544,23 @@ export function recordMatchProgress(match: {
     maxCombo: Math.max(prev.maxCombo, match.maxCombo),
     bestScore: Math.max(prev.bestScore, match.score),
     gamesPlayed: prev.gamesPlayed + 1,
+    catWatchSec: prev.catWatchSec,
+  };
+  const newlyUnlocked = CAT_COSTUMES.filter(
+    (c) => !isCostumeUnlocked(c.id, prev) && isCostumeUnlocked(c.id, next),
+  ).map((c) => c.id);
+  savePlayerProgress(next);
+  return { progress: next, newlyUnlocked };
+}
+
+export function recordCatWatchSeconds(addSec: number): {
+  progress: PlayerProgress;
+  newlyUnlocked: CatCostumeId[];
+} {
+  const prev = loadPlayerProgress();
+  const next: PlayerProgress = {
+    ...prev,
+    catWatchSec: prev.catWatchSec + Math.max(0, Math.floor(addSec)),
   };
   const newlyUnlocked = CAT_COSTUMES.filter(
     (c) => !isCostumeUnlocked(c.id, prev) && isCostumeUnlocked(c.id, next),

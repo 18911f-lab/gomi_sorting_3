@@ -180,7 +180,30 @@ export type TrashModelId =
   | 'air_purifier'
   | 'vacuum'
   | 'vcr_deck'
-  | 'safe_box';
+  | 'safe_box'
+  // --- Accuracy fixes for encyclopedia / 3D model mismatches ---
+  | 'air_conditioner'
+  | 'fridge'
+  | 'portable_power'
+  | 'laptop'
+  | 'motorbike'
+  | 'propane_tank'
+  | 'vhs_tape'
+  | 'misc_paper'
+  | 'sake_carton'
+  | 'stockings'
+  | 'laserdisc'
+  | 'paint_bucket'
+  // --- Remaining fuel / household / sanitary / container splits ---
+  | 'engine_oil'
+  | 'gasoline_can'
+  | 'thinner_can'
+  | 'oil_drum'
+  | 'sanitary_pad'
+  | 'rubber_goods'
+  | 'clothes_dryer'
+  | 'pet_cap_label'
+  | 'empty_oil_bottle';
 
 export interface TrashAssetOverride {
   /** 3DプロシージャルモデルIDの上書き */
@@ -203,26 +226,26 @@ export interface ResolvedTrashAsset {
  * `{ spriteUrl: '/assets/trash/xxx.png' }` を追加するだけでOKです。
  */
 export const TRASH_ASSET_OVERRIDES: Partial<Record<string, TrashAssetOverride>> = {
-  // --- 自転車・バイク（旧: cardboard）---
+  // --- 自転車・バイク（オートバイ・バイクを自転車から分離）---
   sb_other_2: { modelId: 'bicycle', note: '自転車（まだ乗れるもの）' },
-  sb_other_8: { modelId: 'bicycle', note: 'オートバイ' },
-  sb_other_23: { modelId: 'bicycle', note: 'バイク' },
+  sb_other_8: { modelId: 'motorbike', note: 'オートバイ' },
+  sb_other_23: { modelId: 'motorbike', note: 'バイク' },
   sb_other_43: { modelId: 'bicycle', note: '自転車' },
 
-  // --- 家電・大型機器（旧: cardboard / can）---
-  sb_other_5: { modelId: 'appliance', note: '衣類乾燥機' },
-  sb_other_6: { modelId: 'appliance', note: 'エアコン' },
+  // --- 家電・大型機器（洗濯機・衣類乾燥機・エアコン・冷蔵庫・ポータブル電源を個別化）---
+  sb_other_5: { modelId: 'clothes_dryer', note: '衣類乾燥機' },
+  sb_other_6: { modelId: 'air_conditioner', note: 'エアコン' },
   sb_other_16: { modelId: 'appliance', note: '洗濯機' },
-  sb_other_32: { modelId: 'appliance', note: '冷蔵庫' },
-  sb_other_34: { modelId: 'appliance', note: 'ポータブル電源' },
+  sb_other_32: { modelId: 'fridge', note: '冷蔵庫' },
+  sb_other_34: { modelId: 'portable_power', note: 'ポータブル電源' },
   sb_other_40: { modelId: 'air_purifier', note: '空気清浄機' },
   sb_other_46: { modelId: 'vacuum', note: '掃除機' },
   sb_other_48: { modelId: 'vcr_deck', note: 'ビデオデッキ' },
   sb_nonburn_35: { modelId: 'toaster', note: 'トースター' },
 
-  // --- テレビ・パソコン・モニター類（旧: cardboard / can）---
+  // --- テレビ・パソコン・モニター類（パソコンをテレビから分離）---
   sb_other_19: { modelId: 'tv', note: 'テレビ' },
-  sb_other_24: { modelId: 'tv', note: 'パソコン' },
+  sb_other_24: { modelId: 'laptop', note: 'パソコン' },
   sb_nonburn_2: { modelId: 'car_navi', note: 'カーナビ（ポータブル型）' },
 
   // --- 電池・バッテリー類（用途・形状別に完全分離）---
@@ -236,14 +259,14 @@ export const TRASH_ASSET_OVERRIDES: Partial<Record<string, TrashAssetOverride>> 
   sb_nonburn_32: { modelId: 'battery', note: '電池（マンガン・アルカリ）' },
   sb_nonburn_33: { modelId: 'coin_battery', note: '電池（コイン電池）' },
 
-  // --- 消火器・ガスボンベ（旧: spray）---
+  // --- 消火器・ガスボンベ（プロパンガスボンベを消火器から分離）---
   sb_other_12: { modelId: 'extinguisher', note: '消火器' },
-  sb_other_27: { modelId: 'extinguisher', note: 'プロパンガスボンベ' },
+  sb_other_27: { modelId: 'propane_tank', note: 'プロパンガスボンベ' },
 
   // --- クッション・寝具（区分・種別ごとに完全分離）---
   sb_burn_23: { modelId: 'cushion', note: 'クッション' },
   sb_burn_49: { modelId: 'cushion', note: 'ビーズ（クッション）' },
-  sb_burn_55: { modelId: 'pillow', note: '枕（白）' },
+  sb_burn_55: { modelId: 'pillow', note: '枕' },
   sb_other_42: { modelId: 'zabuton', note: '座布団' },
   sb_other_49: { modelId: 'futon', note: '布団' },
   sb_other_50: { modelId: 'blanket', note: '毛布' },
@@ -287,20 +310,20 @@ export const TRASH_ASSET_OVERRIDES: Partial<Record<string, TrashAssetOverride>> 
   sb_nonburn_16: { modelId: 'led_tube', note: 'LED蛍光管' },
   sb_nonburn_31: { modelId: 'bulb', note: '電球' },
 
-  // --- オイル・燃料・塗料ポリタンク（旧: cardboard / can）---
-  sb_other_7: { modelId: 'fuel', note: 'エンジンオイル' },
-  sb_other_9: { modelId: 'fuel', note: 'ガソリン' },
-  sb_other_13: { modelId: 'fuel', note: 'シンナー' },
-  sb_other_15: { modelId: 'fuel', note: '石油' },
+  // --- オイル・燃料・塗料（種別ごとの容器形状に分離）---
+  sb_other_7: { modelId: 'engine_oil', note: 'エンジンオイル' },
+  sb_other_9: { modelId: 'gasoline_can', note: 'ガソリン' },
+  sb_other_13: { modelId: 'thinner_can', note: 'シンナー' },
+  sb_other_15: { modelId: 'oil_drum', note: '石油' },
   sb_other_21: { modelId: 'fuel', note: '灯油' },
-  sb_other_22: { modelId: 'fuel', note: '塗料' },
-  sb_other_29: { modelId: 'fuel', note: 'ベンジン' },
+  sb_other_22: { modelId: 'paint_bucket', note: '塗料' },
+  sb_other_29: { modelId: 'thinner_can', note: 'ベンジン' },
   sb_nonburn_14: { modelId: 'itto_can', note: '一斗缶' },
   sb_nonburn_36: { modelId: 'paint_can', note: '塗料缶' },
 
-  // --- カセット・ビデオテープ（旧: bento）---
+  // --- カセット・ビデオテープ（専用形状に分離）---
   sb_res_9: { modelId: 'tape', note: 'カセットテープ' },
-  sb_res_38: { modelId: 'tape', note: 'ビデオテープ' },
+  sb_res_38: { modelId: 'vhs_tape', note: 'ビデオテープ' },
 
   // --- ピアノ（旧: cardboard）---
   sb_other_25: { modelId: 'piano', note: 'ピアノ' },
@@ -320,13 +343,13 @@ export const TRASH_ASSET_OVERRIDES: Partial<Record<string, TrashAssetOverride>> 
   sb_nonburn_34: { modelId: 'landline_phone', note: '電話機' },
 
   // --- 可燃ごみ 専用アセット ---
-  sb_burn_1: { modelId: 'oil_bottle', note: '油の容器（プラスチック製）' },
+  sb_burn_1: { modelId: 'empty_oil_bottle', note: '油の容器（プラスチック製）' },
   sb_burn_2: { modelId: 'pencil', note: '鉛筆' },
   sb_burn_3: { modelId: 'leaves', note: '落ち葉' },
   sb_burn_4: { modelId: 'diaper', note: 'おむつ' },
-  sb_burn_5: { modelId: 'ic_card', note: 'カード（紙・プラスチック製）' },
+  sb_burn_5: { modelId: 'ic_card', note: 'カード（紙製）' },
   sb_burn_7: { modelId: 'seashell', note: '貝殻' },
-  sb_burn_8: { modelId: 'cup_noodle', note: 'カップめん容器（紙・プラスチック製）' },
+  sb_burn_8: { modelId: 'cup_noodle', note: 'カップめん容器（紙製・汚れあり）' },
   sb_burn_9: { modelId: 'diaper', note: '紙おむつ' },
   sb_burn_11: { modelId: 'paper_plate', note: '紙皿' },
   sb_burn_13: { modelId: 'gum_tape', note: 'ガムテープ' },
@@ -337,14 +360,15 @@ export const TRASH_ASSET_OVERRIDES: Partial<Record<string, TrashAssetOverride>> 
   sb_burn_19: { modelId: 'foil_paper', note: '金色・銀色の紙' },
   sb_burn_20: { modelId: 'blister_pack', note: '薬のシート' },
   sb_burn_22: { modelId: 'sock', note: '靴下' },
-  sb_burn_24: { modelId: 'rubber_band', note: 'ゴム製品' },
+  sb_burn_24: { modelId: 'rubber_goods', note: 'ゴム製品' },
   sb_burn_25: { modelId: 'cork', note: 'コルク栓' },
+  sb_burn_26: { modelId: 'sake_carton', note: '酒パック' },
   sb_burn_27: { modelId: 'photo', note: '写真' },
   sb_burn_28: { modelId: 'film_strip', note: '写真フィルム（ネガ）' },
   sb_burn_29: { modelId: 'ski_boot', note: 'スキー靴' },
-  sb_burn_30: { modelId: 'sock', note: 'ストッキング' },
+  sb_burn_30: { modelId: 'stockings', note: 'ストッキング' },
   sb_burn_31: { modelId: 'straw', note: 'ストロー' },
-  sb_burn_32: { modelId: 'diaper', note: '生理用品' },
+  sb_burn_32: { modelId: 'sanitary_pad', note: '生理用品' },
   sb_burn_33: { modelId: 'rag', note: 'ぞうきん' },
   sb_burn_34: { modelId: 'postcard', note: 'ダイレクトメール' },
   sb_burn_35: { modelId: 'skewer', note: '竹串' },
@@ -391,13 +415,15 @@ export const TRASH_ASSET_OVERRIDES: Partial<Record<string, TrashAssetOverride>> 
   sb_res_42: { modelId: 'envelope', note: '封筒（紙製）' },
   sb_res_43: { modelId: 'envelope', note: '封筒（窓付き）' },
   sb_res_45: { modelId: 'floppy', note: 'フロッピーディスク' },
-  sb_res_47: { modelId: 'bottle_cap', note: 'ペットボトルのキャップ・ラベル' },
+  sb_res_47: { modelId: 'pet_cap_label', note: 'ペットボトルのキャップ・ラベル' },
   sb_res_48: { modelId: 'wrapping_paper', note: '包装紙' },
   sb_res_50: { modelId: 'pen', note: 'ボールペン（プラスチック製）' },
   sb_res_51: { modelId: 'plastic_bag', note: 'ポリ袋' },
   sb_res_53: { modelId: 'mayo_bottle', note: 'マヨネーズの容器' },
   sb_res_54: { modelId: 'memo_pad', note: 'メモ用紙' },
   sb_res_55: { modelId: 'wrap_film', note: 'ラップ類' },
+  sb_res_18: { modelId: 'misc_paper', note: '雑紙類（包装紙・紙袋・コピー用紙）' },
+  sb_res_56: { modelId: 'laserdisc', note: 'レーザーディスク' },
   sb_res_57: { modelId: 'vinyl', note: 'レコード' },
   sb_res_58: { modelId: 'plastic_bag', note: 'レジ袋' },
   sb_res_59: { modelId: 'retort_pouch', note: 'レトルト食品のパック' },

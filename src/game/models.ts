@@ -4524,6 +4524,325 @@ export function createTrashModel(
       addTo(g, new THREE.BoxGeometry(0.045, 0.18, 0.045), makeMat(0xe2e8f0, 0.18, 0.96), 0.17, 0.0, 0.325);
       break;
     }
+    case 'air_conditioner': {
+      // Wall-mounted horizontal white indoor AC unit with dark louver vent & green status LED
+      const g = makeSubGroup(0, 0.46, 0, 0, 0.16, 0);
+      addTo(g, new THREE.BoxGeometry(1.12, 0.36, 0.3), makeMat(0xf8fafc, 0.36, 0.08), 0, 0.04, 0);
+      // Angled bottom outlet flap / vent cavity
+      addTo(g, new THREE.BoxGeometry(1.0, 0.09, 0.05), makeMat(0x1e293b, 0.65), 0, -0.09, 0.145);
+      addTo(g, new THREE.BoxGeometry(0.96, 0.026, 0.06), makeMat(0xe2e8f0, 0.4), 0, -0.115, 0.185, 0.45, 0, 0);
+      // Top intake grille stripes
+      for (const sz of [-0.07, 0, 0.07]) {
+        addTo(g, new THREE.BoxGeometry(0.92, 0.014, 0.025), makeMat(0xcbd5e1, 0.55), 0, 0.228, sz);
+      }
+      // Subtle power indicator LED on right front
+      addTo(g, new THREE.BoxGeometry(0.07, 0.025, 0.018), makeMat(0x22c55e, 0.2, 0.1, { emissive: 0x22c55e, emissiveIntensity: 0.55 }), 0.42, 0.02, 0.162);
+      break;
+    }
+    case 'fridge': {
+      // Tall white two-door refrigerator with recessed seam & brushed silver vertical handles
+      const g = makeSubGroup(0, 0.54, 0, 0, 0.22, 0);
+      const body = makeMat(0xf1f5f9, 0.28, 0.18);
+      addTo(g, new THREE.BoxGeometry(0.62, 1.0, 0.54), body, 0, 0, 0);
+      // Top freezer door & lower main door separated cleanly (no coplanar overlap)
+      addTo(g, new THREE.BoxGeometry(0.6, 0.34, 0.04), makeMat(0xffffff, 0.22, 0.12), 0, 0.31, 0.292);
+      addTo(g, new THREE.BoxGeometry(0.6, 0.61, 0.04), makeMat(0xf8fafc, 0.22, 0.12), 0, -0.18, 0.292);
+      // Vertical steel door handles
+      addTo(g, new THREE.BoxGeometry(0.036, 0.2, 0.04), makeMat(0x94a3b8, 0.24, 0.88), -0.22, 0.29, 0.338);
+      addTo(g, new THREE.BoxGeometry(0.036, 0.32, 0.04), makeMat(0x94a3b8, 0.24, 0.88), -0.22, -0.06, 0.338);
+      break;
+    }
+    case 'portable_power': {
+      // Rugged black & orange outdoor portable power station with handle, LCD & AC outlets
+      const g = makeSubGroup(0, 0.36, 0, 0, 0.22, 0);
+      addTo(g, new THREE.BoxGeometry(0.76, 0.52, 0.48), makeMat(0x1e293b, 0.48, 0.2), 0, 0, 0);
+      // Orange protective side bumpers
+      for (const sx of [-1, 1]) {
+        addTo(g, new THREE.BoxGeometry(0.06, 0.54, 0.5), makeMat(0xf97316, 0.45, 0.08), sx * 0.38, 0, 0);
+      }
+      // Carrying handle on top
+      addTo(g, new THREE.BoxGeometry(0.07, 0.1, 0.07), makeMat(0x0f172a, 0.5), -0.22, 0.31, 0);
+      addTo(g, new THREE.BoxGeometry(0.07, 0.1, 0.07), makeMat(0x0f172a, 0.5), 0.22, 0.31, 0);
+      addTo(g, new THREE.BoxGeometry(0.52, 0.065, 0.085), makeMat(0xf97316, 0.42), 0, 0.36, 0);
+      // Front LCD screen + AC outlet sockets
+      addTo(g, new THREE.BoxGeometry(0.32, 0.16, 0.02), makeMat(0x0ea5e9, 0.18, 0.1, { emissive: 0x0284c7, emissiveIntensity: 0.45 }), -0.1, 0.11, 0.252);
+      addTo(g, new THREE.BoxGeometry(0.16, 0.16, 0.022), makeMat(0x334155, 0.5), 0.2, 0.11, 0.252);
+      addTo(g, new THREE.CylinderGeometry(0.045, 0.045, 0.028, 14), makeMat(0x0f172a, 0.6), -0.16, -0.1, 0.252, Math.PI / 2, 0, 0);
+      addTo(g, new THREE.BoxGeometry(0.13, 0.09, 0.028), makeMat(0x0f172a, 0.6), 0.08, -0.1, 0.252);
+      break;
+    }
+    case 'laptop': {
+      // Open silver laptop PC with keyboard deck, trackpad & glowing screen
+      const g = makeSubGroup(0, 0.14, 0, 0, 0.26, 0);
+      const alu = makeMat(0xcbd5e1, 0.28, 0.78);
+      // Base deck
+      addTo(g, new THREE.BoxGeometry(0.84, 0.05, 0.58), alu, 0, 0, 0.06);
+      // Keyboard inset + trackpad
+      addTo(g, new THREE.BoxGeometry(0.7, 0.016, 0.28), makeMat(0x1e293b, 0.55), 0, 0.034, -0.02);
+      addTo(g, new THREE.BoxGeometry(0.24, 0.012, 0.15), makeMat(0x94a3b8, 0.35, 0.65), 0, 0.033, 0.21);
+      // Hinged display lid tilted slightly back
+      const lid = new THREE.Group();
+      lid.position.set(0, 0.03, -0.22);
+      lid.rotation.x = -0.22;
+      g.add(lid);
+      addTo(lid, new THREE.BoxGeometry(0.84, 0.56, 0.036), alu, 0, 0.28, 0);
+      addTo(lid, new THREE.BoxGeometry(0.77, 0.49, 0.016), makeMat(0x0f172a, 0.3), 0, 0.28, 0.024);
+      addTo(lid, new THREE.BoxGeometry(0.71, 0.43, 0.012), makeMat(0x38bdf8, 0.14, 0.08, { emissive: 0x0284c7, emissiveIntensity: 0.38 }), 0, 0.28, 0.035);
+      break;
+    }
+    case 'motorbike': {
+      // Chunky street motorbike / scooter silhouette (thick tires, fuel tank, seat, headlight & exhaust)
+      const tireMat = makeMat(0x18181b, 0.9);
+      const rimMat = makeMat(0x94a3b8, 0.26, 0.85);
+      const bodyMat = makeMat(0x2563eb, 0.3, 0.45);
+      const g = makeSubGroup(0, 0.04, 0, 0, 0.14, 0);
+      for (const wx of [-0.46, 0.46]) {
+        addTo(g, new THREE.TorusGeometry(0.22, 0.085, 10, 20), tireMat, wx, 0.27, 0);
+        addTo(g, new THREE.CylinderGeometry(0.08, 0.08, 0.12, 12), rimMat, wx, 0.27, 0, Math.PI / 2, 0, 0);
+      }
+      // Engine block + chassis
+      addTo(g, new THREE.BoxGeometry(0.56, 0.24, 0.24), makeMat(0x334155, 0.45, 0.65), -0.02, 0.34, 0);
+      // Blue fuel tank + black saddle seat
+      addTo(g, new THREE.BoxGeometry(0.38, 0.22, 0.28), bodyMat, 0.12, 0.56, 0, 0, 0, -0.18);
+      addTo(g, new THREE.BoxGeometry(0.42, 0.11, 0.26), makeMat(0x1e293b, 0.72), -0.26, 0.53, 0, 0, 0, 0.08);
+      // Front fork, handlebar & glowing headlight
+      addTo(g, new THREE.CylinderGeometry(0.036, 0.036, 0.54, 8), rimMat, 0.36, 0.52, 0, 0, 0, 0.32);
+      addTo(g, new THREE.BoxGeometry(0.06, 0.06, 0.48), makeMat(0x0f172a, 0.45), 0.27, 0.78, 0);
+      addTo(g, new THREE.CylinderGeometry(0.095, 0.085, 0.1, 14), makeMat(0xfef08a, 0.2, 0.1, { emissive: 0xfde047, emissiveIntensity: 0.5 }), 0.42, 0.66, 0, 0, 0, Math.PI / 2);
+      // Chrome exhaust pipe
+      addTo(g, new THREE.CylinderGeometry(0.042, 0.042, 0.5, 10), rimMat, -0.34, 0.24, 0.17, 0, 0, Math.PI / 2 - 0.18);
+      break;
+    }
+    case 'propane_tank': {
+      // Squat gray steel LP gas cylinder with top protective collar & valve wheel (distinct from red fire extinguisher)
+      const steel = makeMat(0x94a3b8, 0.42, 0.65);
+      const collar = makeMat(0x475569, 0.45, 0.6);
+      // Base foot ring
+      add(new THREE.CylinderGeometry(0.28, 0.3, 0.08, 20), collar, 0, 0.06, 0);
+      // Wide squat cylinder body + domed top/bottom caps
+      add(new THREE.SphereGeometry(0.35, 18, 10), steel, 0, 0.2, 0).scale.set(1, 0.35, 1);
+      add(new THREE.CylinderGeometry(0.35, 0.35, 0.42, 22), steel, 0, 0.41, 0);
+      add(new THREE.CylinderGeometry(0.354, 0.354, 0.14, 22), makeMat(0xf8fafc, 0.65), 0, 0.41, 0);
+      add(new THREE.SphereGeometry(0.35, 18, 10), steel, 0, 0.62, 0).scale.set(1, 0.42, 1);
+      // Top steel shroud collar & brass valve wheel
+      add(new THREE.TorusGeometry(0.18, 0.032, 8, 18, Math.PI * 1.65), collar, 0, 0.85, 0, Math.PI / 2, 0, 0.6);
+      add(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 10), makeMat(0xd97706, 0.3, 0.85), 0, 0.81, 0);
+      add(new THREE.TorusGeometry(0.085, 0.02, 8, 14), makeMat(0x1e293b, 0.5), 0, 0.9, 0, Math.PI / 2, 0, 0);
+      break;
+    }
+    case 'vhs_tape': {
+      // Thick black VHS video cassette with top flap lid, white spine/face label & twin tape reel windows
+      const g = makeSubGroup(0, 0.36, 0, -0.26, 0.16, 0);
+      addTo(g, new THREE.BoxGeometry(1.04, 0.58, 0.16), makeMat(0x18181b, 0.55, 0.12), 0, 0, 0);
+      // Top hinged protective flap bar
+      addTo(g, new THREE.BoxGeometry(1.04, 0.11, 0.176), makeMat(0x27272a, 0.48, 0.15), 0, 0.25, 0);
+      // Left white rectangular label sticker
+      addTo(g, new THREE.BoxGeometry(0.56, 0.26, 0.018), makeMat(0xf8fafc, 0.78), 0, 0.02, 0.09);
+      addTo(g, new THREE.BoxGeometry(0.52, 0.06, 0.02), makeMat(0xef4444, 0.55), 0, 0.1, 0.095);
+      // Twin clear reel viewing windows
+      for (const rx of [-0.34, 0.34]) {
+        addTo(g, new THREE.CylinderGeometry(0.09, 0.09, 0.02, 16), makeMat(0x334155, 0.25, 0.2), rx, 0.02, 0.092, Math.PI / 2, 0, 0);
+        addTo(g, new THREE.CylinderGeometry(0.042, 0.042, 0.024, 12), makeMat(0xf1f5f9, 0.6), rx, 0.02, 0.096, Math.PI / 2, 0, 0);
+      }
+      break;
+    }
+    case 'misc_paper': {
+      // Kraft paper carrier bag neatly packed with copy paper, pastel flyer & wrapping sheet (雑紙類)
+      const g = makeSubGroup(0, 0.04, 0, 0, 0.2, 0);
+      const kraft = makeMat(0xc89b6e, 0.9);
+      addTo(g, new THREE.BoxGeometry(0.7, 0.58, 0.34), kraft, 0, 0.3, 0);
+      // Twisted paper handles
+      for (const sz of [-0.13, 0.13]) {
+        addTo(g, new THREE.TorusGeometry(0.14, 0.02, 6, 14, Math.PI), makeMat(0xa17347, 0.9), 0, 0.6, sz);
+      }
+      // Bundled papers sticking out cleanly from top (zero z-fighting)
+      addTo(g, new THREE.BoxGeometry(0.52, 0.24, 0.045), makeMat(0xf8fafc, 0.85), -0.05, 0.64, -0.07, 0, 0, 0.06);
+      addTo(g, new THREE.BoxGeometry(0.44, 0.28, 0.04), makeMat(0xfecdd3, 0.82), 0.07, 0.66, 0.02, 0, 0, -0.08);
+      addTo(g, new THREE.BoxGeometry(0.38, 0.2, 0.036), makeMat(0xbae6fd, 0.8), -0.08, 0.62, 0.09, 0, 0, 0.12);
+      break;
+    }
+    case 'sake_carton': {
+      // Boxy Japanese sake paper carton (white + deep indigo & red label band + screw cap)
+      const g = makeSubGroup(0, 0.04, 0, 0, 0.22, 0);
+      addTo(g, new THREE.BoxGeometry(0.44, 0.78, 0.44), makeMat(0xfafaf9, 0.56), 0, 0.39, 0);
+      addTo(g, new THREE.BoxGeometry(0.452, 0.24, 0.452), makeMat(0x1e3a8a, 0.52), 0, 0.42, 0);
+      addTo(g, new THREE.BoxGeometry(0.456, 0.055, 0.456), makeMat(0xdc2626, 0.48), 0, 0.28, 0);
+      addTo(g, new THREE.BoxGeometry(0.456, 0.035, 0.456), makeMat(0xfbbf24, 0.38, 0.6), 0, 0.555, 0);
+      // Small white flat top screw cap
+      addTo(g, new THREE.CylinderGeometry(0.068, 0.068, 0.075, 14), makeMat(0xf8fafc, 0.4), 0.12, 0.82, 0.1);
+      addTo(g, new THREE.CylinderGeometry(0.058, 0.058, 0.04, 14), makeMat(0xdc2626, 0.38), 0.12, 0.865, 0.1);
+      break;
+    }
+    case 'stockings': {
+      // Sheer beige nylon stockings / pantyhose draped softly (distinct from athletic crew sock)
+      const nylonMat = makeMat(0xe7c4a4, 0.62, 0.04, { transparent: !gold, opacity: gold ? 1 : 0.84 });
+      const bandMat = makeMat(0xd6a985, 0.68);
+      const g = makeSubGroup(0, 0.1, 0, 0, 0.2, 0);
+      // Waistband top
+      addTo(g, new THREE.CylinderGeometry(0.24, 0.22, 0.1, 18), bandMat, 0, 0.78, 0).scale.set(1.1, 1, 0.65);
+      // Two slender tapered legs curving slightly to toes
+      for (const sx of [-1, 1]) {
+        addTo(g, new THREE.CylinderGeometry(0.11, 0.065, 0.66, 14), nylonMat, sx * 0.14, 0.42, 0, 0, 0, sx * -0.06);
+        addTo(g, new THREE.SphereGeometry(0.078, 12, 10), nylonMat, sx * 0.19, 0.09, 0.08).scale.set(0.9, 0.6, 1.55);
+      }
+      break;
+    }
+    case 'laserdisc': {
+      // Oversized silver-rainbow LaserDisc peeking out from a classic LP-sized sleeve jacket
+      const g = makeSubGroup(0, 0.48, 0, -0.14, 0.18, 0);
+      // Large square sleeve jacket
+      addTo(g, new THREE.BoxGeometry(0.84, 0.84, 0.042), makeMat(0x1e293b, 0.55), -0.14, 0, -0.02);
+      addTo(g, new THREE.BoxGeometry(0.68, 0.16, 0.016), makeMat(0xf43f5e, 0.5), -0.14, 0.22, 0.008);
+      addTo(g, new THREE.BoxGeometry(0.62, 0.09, 0.016), makeMat(0xf8fafc, 0.7), -0.14, -0.22, 0.008);
+      // Large gleaming silver LaserDisc sliding out to the right with real center hole
+      const s = new THREE.Shape();
+      s.absarc(0, 0, 0.4, 0, Math.PI * 2, false);
+      const h = new THREE.Path();
+      h.absarc(0, 0, 0.07, 0, Math.PI * 2, true);
+      s.holes.push(h);
+      const discGeo = new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: false, curveSegments: 36 });
+      discGeo.translate(0, 0, -0.011);
+      addTo(g, discGeo, makeMat(0xe2e8f0, 0.1, 0.96, { emissive: 0x38bdf8, emissiveIntensity: 0.16 }), 0.24, 0, 0.012);
+      break;
+    }
+    case 'paint_bucket': {
+      // Wide white plastic paint bucket filled with bright teal paint & brush drip accent (distinct from fuel jerrycan)
+      const tub = makeMat(0xf8fafc, 0.42);
+      const paintMat = makeMat(0x06b6d4, 0.18, 0.05);
+      add(new THREE.CylinderGeometry(0.37, 0.3, 0.58, 22), tub, 0, 0.31, 0);
+      add(new THREE.TorusGeometry(0.37, 0.03, 8, 22), makeMat(0xe2e8f0, 0.4), 0, 0.6, 0, Math.PI / 2, 0, 0);
+      // Liquid paint surface cleanly recessed below rim
+      add(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 20), paintMat, 0, 0.56, 0);
+      // Decorative paint drip on outer front side
+      add(new THREE.SphereGeometry(0.06, 10, 8), paintMat, 0.1, 0.53, 0.345).scale.set(0.85, 1.9, 0.45);
+      add(new THREE.SphereGeometry(0.045, 10, 8), paintMat, -0.06, 0.56, 0.35).scale.set(0.8, 1.35, 0.42);
+      // Metal wire bail handle
+      add(new THREE.TorusGeometry(0.39, 0.016, 8, 22, Math.PI), makeMat(0x64748b, 0.28, 0.9), 0, 0.58, 0, 0.55, 0, 0);
+      break;
+    }
+    case 'engine_oil': {
+      // Dark charcoal motor oil jug with side grip recess, gold badge & yellow spout cap
+      const g = makeSubGroup(0, 0.42, 0, 0, 0.2, 0);
+      addTo(g, new THREE.BoxGeometry(0.56, 0.72, 0.3), makeMat(0x1f2937, 0.44, 0.16), 0, -0.02, 0);
+      addTo(g, new THREE.BoxGeometry(0.42, 0.1, 0.28), makeMat(0x111827, 0.46, 0.16), -0.06, 0.37, 0);
+      // Yellow nozzle cap on right shoulder
+      addTo(g, new THREE.CylinderGeometry(0.068, 0.075, 0.14, 14), makeMat(0xeab308, 0.35), 0.15, 0.44, 0);
+      // Gold/black engine oil label plate
+      addTo(g, new THREE.BoxGeometry(0.38, 0.34, 0.018), makeMat(0xf59e0b, 0.5), -0.02, -0.03, 0.162);
+      addTo(g, new THREE.BoxGeometry(0.32, 0.09, 0.016), makeMat(0x111827, 0.6), -0.02, 0.05, 0.173);
+      break;
+    }
+    case 'gasoline_can': {
+      // Heavy red steel jerrycan / gasoline canister with wide triple-bar handle & brass breather nozzle
+      const g = makeSubGroup(0, 0.42, 0, 0, 0.2, 0);
+      const redSteel = makeMat(0xb91c1c, 0.32, 0.52);
+      addTo(g, new THREE.BoxGeometry(0.58, 0.68, 0.36), redSteel, 0, -0.02, 0);
+      // Embossed X-panel recess hint on front
+      addTo(g, new THREE.BoxGeometry(0.34, 0.036, 0.02), makeMat(0x7f1d1d, 0.4, 0.5), 0, -0.04, 0.19, 0, 0, 0.62);
+      addTo(g, new THREE.BoxGeometry(0.34, 0.036, 0.02), makeMat(0x7f1d1d, 0.4, 0.5), 0, -0.04, 0.19, 0, 0, -0.62);
+      // Wide top steel carry handle
+      addTo(g, new THREE.BoxGeometry(0.055, 0.11, 0.07), redSteel, -0.18, 0.37, 0);
+      addTo(g, new THREE.BoxGeometry(0.055, 0.11, 0.07), redSteel, 0.12, 0.37, 0);
+      addTo(g, new THREE.BoxGeometry(0.36, 0.055, 0.085), makeMat(0x991b1b, 0.34, 0.5), -0.03, 0.43, 0);
+      // Angled metal spout & yellow safety band
+      addTo(g, new THREE.CylinderGeometry(0.055, 0.068, 0.18, 12), makeMat(0xcbd5e1, 0.24, 0.9), 0.2, 0.39, 0, 0, 0, -0.45);
+      addTo(g, new THREE.BoxGeometry(0.42, 0.1, 0.016), makeMat(0xfde047, 0.6), 0, 0.18, 0.188);
+      break;
+    }
+    case 'thinner_can': {
+      // Rectangular silver tin solvent can (thinner / benzine) with blue hazard stripe & screw cap
+      const g = makeSubGroup(0, 0.42, 0, 0, 0.22, 0);
+      const tin = makeMat(0xcbd5e1, 0.24, 0.88);
+      addTo(g, new THREE.BoxGeometry(0.5, 0.72, 0.32), tin, 0, -0.02, 0);
+      // Non-overlapping blue warning label band on front
+      addTo(g, new THREE.BoxGeometry(0.44, 0.3, 0.018), makeMat(0x0284c7, 0.48), 0, -0.01, 0.172);
+      addTo(g, new THREE.BoxGeometry(0.36, 0.08, 0.016), makeMat(0xfef08a, 0.6), 0, 0.07, 0.183);
+      // Small red screw cap + wire fold handle on top
+      addTo(g, new THREE.CylinderGeometry(0.065, 0.065, 0.08, 14), makeMat(0xdc2626, 0.42), 0.13, 0.38, 0);
+      addTo(g, new THREE.TorusGeometry(0.11, 0.016, 6, 14, Math.PI), makeMat(0x64748b, 0.3, 0.9), -0.08, 0.35, 0);
+      break;
+    }
+    case 'oil_drum': {
+      // Deep navy-blue steel petroleum drum with raised rolling hoops & top bung cap
+      const drumMat = makeMat(0x1e3a8a, 0.42, 0.58);
+      const hoopMat = makeMat(0x0f172a, 0.48, 0.62);
+      add(new THREE.CylinderGeometry(0.34, 0.34, 0.82, 24), drumMat, 0, 0.44, 0);
+      for (const ry of [0.22, 0.44, 0.66]) {
+        add(new THREE.TorusGeometry(0.345, 0.022, 8, 24), hoopMat, 0, ry, 0, Math.PI / 2, 0, 0);
+      }
+      add(new THREE.CylinderGeometry(0.352, 0.352, 0.036, 24), hoopMat, 0, 0.85, 0);
+      add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12), makeMat(0xcbd5e1, 0.25, 0.9), 0.14, 0.885, 0.06);
+      break;
+    }
+    case 'sanitary_pad': {
+      // Pastel pink & white individually wrapped slim sanitary pad packet (distinct from bulky diaper)
+      const g = makeSubGroup(0, 0.32, 0, -0.35, 0.16, 0);
+      addTo(g, new THREE.BoxGeometry(0.68, 0.46, 0.1), makeMat(0xfdf2f8, 0.72), 0, 0, 0);
+      addTo(g, new THREE.BoxGeometry(0.64, 0.16, 0.018), makeMat(0xf472b6, 0.62), 0, 0.04, 0.06);
+      // Soft winged inner contour silhouette
+      addTo(g, new THREE.BoxGeometry(0.36, 0.09, 0.018), makeMat(0xfbcfe8, 0.68), 0, -0.1, 0.06);
+      // Tiny white peel tab sticker
+      addTo(g, new THREE.BoxGeometry(0.16, 0.06, 0.02), makeMat(0xe2e8f0, 0.55), 0, 0.24, 0.05);
+      break;
+    }
+    case 'rubber_goods': {
+      // Red household rubber cleaning glove silhouette (distinct from tangled rubber bands)
+      const gloveMat = makeMat(0xe11d48, 0.42, 0.05);
+      const g = makeSubGroup(0, 0.38, 0, -0.12, 0.18, 0.06);
+      // Rolled cuff & palm
+      addTo(g, new THREE.CylinderGeometry(0.19, 0.22, 0.22, 16), gloveMat, 0, -0.22, 0).scale.set(1.08, 1, 0.52);
+      addTo(g, new THREE.BoxGeometry(0.4, 0.36, 0.14), gloveMat, 0, 0.04, 0);
+      // Four fingers
+      const fingerSpecs = [
+        [-0.14, 0.33, 0.26],
+        [-0.045, 0.36, 0.32],
+        [0.05, 0.35, 0.3],
+        [0.145, 0.31, 0.22],
+      ];
+      for (const [fx, fy, fh] of fingerSpecs) {
+        addTo(g, new THREE.CylinderGeometry(0.04, 0.044, fh, 10), gloveMat, fx, fy, 0);
+      }
+      // Thumb sticking outward
+      addTo(g, new THREE.CylinderGeometry(0.042, 0.048, 0.22, 10), gloveMat, -0.26, 0.08, 0, 0, 0, 0.62);
+      break;
+    }
+    case 'clothes_dryer': {
+      // Warm cream clothes dryer with oversized smoked circular porthole door & top rotary dial panel
+      add(new THREE.BoxGeometry(0.76, 0.72, 0.58), makeMat(0xfefce8, 0.4, 0.08), 0, 0.4, 0);
+      // Upper slanted control header with round timer knob
+      add(new THREE.BoxGeometry(0.72, 0.15, 0.05), makeMat(0xe2e8f0, 0.42), 0, 0.67, 0.295);
+      add(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 16), makeMat(0x0f172a, 0.45), 0.22, 0.67, 0.335, Math.PI / 2, 0, 0);
+      add(new THREE.BoxGeometry(0.22, 0.055, 0.025), makeMat(0xf97316, 0.3, 0.1, { emissive: 0xea580c, emissiveIntensity: 0.32 }), -0.18, 0.67, 0.33);
+      // Large smoked circular dryer window & outer bezel
+      add(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 22), makeMat(0x94a3b8, 0.3, 0.6), 0, 0.33, 0.295, Math.PI / 2, 0, 0);
+      add(new THREE.CylinderGeometry(0.21, 0.21, 0.075, 22), makeMat(0x334155, 0.15, 0.2), 0, 0.33, 0.302, Math.PI / 2, 0, 0);
+      // Warm inner drum lint-glow hint
+      add(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 18), makeMat(0x475569, 0.35, 0.4), 0, 0.33, 0.305, Math.PI / 2, 0, 0);
+      break;
+    }
+    case 'pet_cap_label': {
+      // Removed sky-blue PET bottle cap alongside a curled translucent peeled label band
+      const g = makeSubGroup(0, 0.14, 0, 0, 0.24, 0);
+      // Bottle cap sitting front-left
+      addTo(g, new THREE.CylinderGeometry(0.22, 0.22, 0.16, 22), makeMat(0x0ea5e9, 0.36), -0.24, 0.08, 0.06);
+      addTo(g, new THREE.CylinderGeometry(0.19, 0.19, 0.02, 20), makeMat(0x38bdf8, 0.32), -0.24, 0.17, 0.06);
+      // Rolled-up peeled plastic bottle label band beside it
+      addTo(g, new THREE.TorusGeometry(0.26, 0.06, 10, 24), makeMat(0xe0f2fe, 0.24, 0.05, { transparent: !gold, opacity: gold ? 1 : 0.8 }), 0.24, 0.22, -0.06, Math.PI / 2 - 0.15, 0.2, 0);
+      addTo(g, new THREE.TorusGeometry(0.262, 0.024, 8, 24), makeMat(0x10b981, 0.4), 0.24, 0.25, -0.06, Math.PI / 2 - 0.15, 0.2, 0);
+      break;
+    }
+    case 'empty_oil_bottle': {
+      // Clear empty plastic cooking-oil bottle with detached red cap beside it (distinct from filled golden oil_bottle)
+      const clearMat = makeMat(0xe0f2fe, 0.16, 0.08, { transparent: !gold, opacity: gold ? 1 : 0.56 });
+      add(new THREE.CylinderGeometry(0.24, 0.26, 0.62, 18), clearMat, -0.08, 0.35, 0);
+      add(new THREE.SphereGeometry(0.24, 14, 10), clearMat, -0.08, 0.66, 0).scale.set(1, 0.5, 1);
+      add(new THREE.CylinderGeometry(0.085, 0.095, 0.14, 14), clearMat, -0.08, 0.82, 0);
+      // Faint translucent label band (empty interior visibly clear)
+      add(new THREE.CylinderGeometry(0.256, 0.256, 0.2, 18), makeMat(0xfef3c7, 0.65, 0, { transparent: !gold, opacity: gold ? 1 : 0.72 }), -0.08, 0.34, 0);
+      // Detached red cap resting on ground beside bottle
+      add(new THREE.CylinderGeometry(0.095, 0.095, 0.085, 14), makeMat(0xef4444, 0.38), 0.32, 0.08, 0.1);
+      break;
+    }
     case 'cardboard':
     default: {
       // Single flat-folded corrugated cardboard sheet tied with twine (zero overlap)

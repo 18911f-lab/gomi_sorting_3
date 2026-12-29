@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ArcadeAudio } from './audio';
 import { recordMatchCodex, recordPracticeCodexStep } from './achievements';
+import { readStorageString, STORAGE_KEYS, writeStorageString } from './storage';
 import {
   CatConfig,
   getCostumeOption,
@@ -311,23 +312,15 @@ export class TrashDunkEngine {
   }
 
   private getBestScore(mode: GameMode): number {
-    try {
-      const modeVal = localStorage.getItem(`dunkBest_${mode}`);
-      if (modeVal !== null) return Number(modeVal) || 0;
-      if (mode === 'standard') return Number(localStorage.getItem('dunkBest') || 0);
-      return 0;
-    } catch {
-      return 0;
-    }
+    const modeVal = readStorageString(STORAGE_KEYS.bestScoreByMode(mode));
+    if (modeVal !== null) return Number(modeVal) || 0;
+    if (mode === 'standard') return Number(readStorageString(STORAGE_KEYS.bestScoreLegacy) || 0);
+    return 0;
   }
 
   private saveBestScore(mode: GameMode, value: number) {
-    try {
-      localStorage.setItem(`dunkBest_${mode}`, String(value));
-      if (mode === 'standard') localStorage.setItem('dunkBest', String(value));
-    } catch {
-      // ignore storage errors
-    }
+    writeStorageString(STORAGE_KEYS.bestScoreByMode(mode), String(value));
+    if (mode === 'standard') writeStorageString(STORAGE_KEYS.bestScoreLegacy, String(value));
   }
 
   private initScene() {
@@ -604,9 +597,14 @@ export class TrashDunkEngine {
       return;
     }
 
-    // Mode switching with Left/Right arrows on title screen
-    if (this.phase === 'title' && !e.repeat && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
-      const modes: GameMode[] = ['standard', 'hard', 'blitz', 'practice'];
+    // Mode switching with Left/Right arrows on title screen (front match side only)
+    if (
+      this.phase === 'title' &&
+      this.mode !== 'practice' &&
+      !e.repeat &&
+      (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
+    ) {
+      const modes: GameMode[] = ['standard', 'hard', 'blitz'];
       const idx = Math.max(0, modes.indexOf(this.mode));
       const nextMode = modes[(idx + (e.code === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length];
       this.setMode(nextMode);
@@ -1296,6 +1294,7 @@ export class TrashDunkEngine {
       tip: cur.sizeInfo.tip,
       sizeCm: cur.sizeInfo.sizeCm,
       has30cmRule: cur.sizeInfo.has30cmRule,
+      strictOver30: cur.sizeInfo.strictOver30,
       isBulkyBySize: cur.sizeInfo.isBulkyBySize,
     };
 

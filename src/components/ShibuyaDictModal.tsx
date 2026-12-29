@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   Ban,
   BookOpen,
+  Box,
   ChevronRight,
   Flame,
   Hexagon,
@@ -23,6 +24,7 @@ import { TrashCardModal } from './TrashCardModal';
 
 interface ShibuyaDictModalProps {
   onClose: () => void;
+  onOpenAssetReview?: () => void;
 }
 
 type FilterKey = 'all' | 'burn' | 'res' | 'nonburn' | 'bulky' | 'drop' | 'size30' | 'other';
@@ -43,6 +45,7 @@ const TWO_CHOICE_NAMES = new Set(SHIBUYA_TRASH_KINDS.map((k) => k.name));
 const HARD_KIND_BY_NAME = new Map(SHIBUYA_HARD_TRASH_KINDS.map((k) => [k.name, k]));
 const CATALOG_NUM_BY_ID = new Map(SHIBUYA_ALL_ITEMS.map((it, idx) => [it.id, idx + 1]));
 const RULE_30_RE = /30\s*(?:cm|センチ)/i;
+const STRICT_OVER_30_RE = /30\s*(?:cm|センチ)\s*超/i;
 
 function is30cmRule(notes: string): boolean {
   return RULE_30_RE.test(notes);
@@ -135,7 +138,7 @@ function DictCategoryIcon({ kind }: { kind: CategoryStyle['icon'] }) {
   return <Ban className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />;
 }
 
-export function ShibuyaDictModal({ onClose }: ShibuyaDictModalProps) {
+export function ShibuyaDictModal({ onClose, onOpenAssetReview }: ShibuyaDictModalProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
   const [sortBy, setSortBy] = useState<SortKey>('category');
@@ -223,21 +226,33 @@ export function ShibuyaDictModal({ onClose }: ShibuyaDictModalProps) {
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-white leading-tight truncate">
-                {SHIBUYA_META.municipality} 分別図鑑
+                {SHIBUYA_META.municipality} 分別図鑑（非公式）
               </h2>
               <div className="text-[11px] text-slate-300/80">
                 全{SHIBUYA_META.totalItems}品目 · 2択対象 {SHIBUYA_META.playableCount}品目 · {SHIBUYA_META.sourceUpdated}更新
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="w-9 h-9 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {import.meta.env.DEV && onOpenAssetReview && (
+              <button
+                type="button"
+                onClick={onOpenAssetReview}
+                className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-xs font-bold text-amber-200 cursor-pointer"
+              >
+                <Box className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">3Dレビュー</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="閉じる"
+              className="w-9 h-9 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Search + Filter + Sort Controls */}
@@ -373,37 +388,29 @@ export function ShibuyaDictModal({ onClose }: ShibuyaDictModalProps) {
                           {item.officialCategory}
                         </span>
                       </div>
-                      {item.notes ? (
+                      {item.notes && (
                         <div className="mt-1.5 text-xs text-slate-300 leading-relaxed">
                           {item.notes}
-                        </div>
-                      ) : (
-                        <div className="mt-1 text-[11px] text-slate-500">
-                          特記事項なし
                         </div>
                       )}
                     </div>
 
                     <div className="w-full flex items-center justify-between gap-2 pt-1.5 border-t border-white/5 text-[10px] font-bold">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={
-                            inTwoChoice
-                              ? 'px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-200 border border-white/10'
-                              : 'px-1.5 py-0.5 rounded bg-amber-950/55 text-amber-200 border border-amber-400/30'
-                          }
-                        >
-                          {inTwoChoice ? '2択・4択で出題' : 'ハード・道場(4択)'}
-                        </span>
+                        {!inTwoChoice && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-950/55 text-amber-200 border border-amber-400/30">
+                            4択限定
+                          </span>
+                        )}
                         {has30 && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-200 border border-rose-400/40">
                             <Ruler className="w-2.5 h-2.5" aria-hidden="true" />
-                            30cm基準あり（超過で粗大）
+                            {STRICT_OVER_30_RE.test(item.notes) ? '30cm超は粗大' : '30cm角以上は粗大'}
                           </span>
                         )}
                       </div>
                       <ChevronRight
-                        className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-300 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                        className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-300 shrink-0 ml-auto transition-transform duration-150 group-hover:translate-x-0.5"
                         aria-hidden="true"
                       />
                     </div>

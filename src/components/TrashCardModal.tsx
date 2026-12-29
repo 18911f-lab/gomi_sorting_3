@@ -251,10 +251,12 @@ export function TrashCardModal({
                 <CardCategoryIcon kind={theme.icon} className="w-3.5 h-3.5" />
                 {item.officialCategory}
               </span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span className="text-slate-300">
-                {inTwoChoice ? '2択・4択で出題' : 'ハード・道場(4択)'}
-              </span>
+              {!inTwoChoice && (
+                <>
+                  <span aria-hidden="true" className="text-slate-600">·</span>
+                  <span className="text-amber-200">4択限定</span>
+                </>
+              )}
               {has30 && (
                 <>
                   <span aria-hidden="true" className="text-slate-600">·</span>

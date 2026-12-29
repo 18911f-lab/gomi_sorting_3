@@ -132,7 +132,7 @@ export function rollTrashSize(
       effectiveCategory: 'other',
       officialCategory: `粗大ごみ(${sizeCm}cm)`,
       shortDesc: `実測${sizeCm}cm · ${ruleText}は粗大`,
-      tip: `実測${sizeCm}cm（${ruleText}）のため粗大ごみ！30cm未満なら「${kind.officialCategory}」です。`,
+      tip: `実測${sizeCm}cm（${ruleText}）のため粗大ごみ！${strictOver ? '30cm以下' : '30cm未満'}なら「${kind.officialCategory}」です。`,
     };
   }
 
@@ -149,7 +149,7 @@ export function rollTrashSize(
       effectiveCategory: kind.category,
       officialCategory: kind.officialCategory,
       shortDesc: `実測${sizeCm}cm · ${ruleText}は粗大`,
-      tip: `実測${sizeCm}cm（${ruleText}未満）なので「${kind.officialCategory}」！${ruleText}になると粗大ごみです。`,
+      tip: `実測${sizeCm}cm（${strictOver ? '30cm以下' : '30cm未満'}）なので「${kind.officialCategory}」！${ruleText}になると粗大ごみです。`,
     };
   }
 

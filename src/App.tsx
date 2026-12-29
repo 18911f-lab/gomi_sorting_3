@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Hexagon, Package, Pause, Recycle, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Flame, HelpCircle, Hexagon, Package, Pause, Recycle, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { AssetReviewPage } from './components/AssetReviewPage';
 import { CatEditorModal, CatEditorTab } from './components/CatEditorModal';
 import { DojoCodexModal } from './components/DojoCodexModal';
+import { OnboardingModal } from './components/OnboardingModal';
 import { PauseOverlay, ResultOverlay, TitleOverlay } from './components/Overlays';
 import { PracticeQuizOverlay } from './components/PracticeQuizOverlay';
 import { RulerMeasureUI } from './components/RulerMeasureUI';
 import { ScreenFxLayer } from './components/ScreenFxLayer';
 import { SenNekoScrollModal } from './components/SenNekoScrollModal';
 import { ShibuyaDictModal } from './components/ShibuyaDictModal';
+import { DOJO_SPOTLIGHT_STEPS, SpotlightTour } from './components/SpotlightTour';
 import {
   type AchievementDef,
   CODEX_UNLOCK_EVENT,
@@ -22,7 +25,8 @@ import {
 } from './game/catConfig';
 import { TrashDunkEngine } from './game/engine';
 import { WA_DOOR_COLORS } from './game/practiceCorridor';
-import { CATEGORY_META, type HudSnapshot, type TrashCategory } from './game/types';
+import { readStorageFlag, readStorageString, STORAGE_KEYS, writeStorageFlag, writeStorageString } from './game/storage';
+import { CATEGORY_META, type GameMode, type HudSnapshot, type TrashCategory } from './game/types';
 
 function CategoryIcon({ category }: { category: TrashCategory }) {
   if (category === 'burn') return <Flame className="w-3.5 h-3.5 text-red-400" aria-hidden="true" />;
@@ -36,7 +40,7 @@ function clampX(x: number, halfWidth: number): number {
   return Math.max(halfWidth + 8, Math.min(vw - halfWidth - 8, x));
 }
 
-export default function App() {
+function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<TrashDunkEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -47,43 +51,46 @@ export default function App() {
   const [catEditorOpen, setCatEditorOpen] = useState(false);
   const [catEditorTab, setCatEditorTab] = useState<CatEditorTab>('preset');
   const [catConfig, setCatConfig] = useState<CatConfig>(() => loadCatConfig());
+  const [playerName, setPlayerName] = useState<string>(() =>
+    readStorageString(STORAGE_KEYS.playerName) ?? '',
+  );
+  const [onboardingMode, setOnboardingMode] = useState<'closed' | 'notice' | 'profile' | 'tour'>(() =>
+    !readStorageFlag(STORAGE_KEYS.onboardingDone, false) ? 'notice' : 'closed',
+  );
+  const [practiceTourDone, setPracticeTourDone] = useState<boolean>(() =>
+    readStorageFlag(STORAGE_KEYS.practiceTourDone, false),
+  );
+  const [practiceTourOpen, setPracticeTourOpen] = useState(false);
   const [progress, setProgress] = useState<PlayerProgress>(() => loadPlayerProgress());
-  const [dojoPromptAnim, setDojoPromptAnim] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      return window.localStorage.getItem('trashdunk.dojoPromptAnim') !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const [showDojoScrollOnStart, setShowDojoScrollOnStart] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      return window.localStorage.getItem('trashdunk.dojoScroll') !== '0';
-    } catch {
-      return true;
-    }
-  });
+  const [dojoPromptAnim, setDojoPromptAnim] = useState<boolean>(() =>
+    readStorageFlag(STORAGE_KEYS.dojoPromptAnim, true),
+  );
+  const [showDojoScrollOnStart, setShowDojoScrollOnStart] = useState<boolean>(() =>
+    readStorageFlag(STORAGE_KEYS.dojoScroll, true),
+  );
   const [dojoScrollOpen, setDojoScrollOpen] = useState(false);
   const [dojoScrollMode, setDojoScrollMode] = useState<'loading' | 'peek'>('loading');
   const lastDojoRoundRef = useRef<string | null>(null);
   const [dojoRevealKey, setDojoRevealKey] = useState<string | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
+  const [lastMatchMode, setLastMatchMode] = useState<Exclude<GameMode, 'practice'>>('standard');
 
   const toggleDojoPromptAnim = () => {
     setDojoPromptAnim((prev) => {
       const next = !prev;
-      try {
-        window.localStorage.setItem('trashdunk.dojoPromptAnim', next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
+      writeStorageFlag(STORAGE_KEYS.dojoPromptAnim, next);
       return next;
     });
   };
 
   const handleCloseDojoScroll = useCallback(() => {
     setDojoScrollOpen(false);
+  }, []);
+
+  const handleClosePracticeTour = useCallback(() => {
+    writeStorageFlag(STORAGE_KEYS.practiceTourDone, true);
+    setPracticeTourDone(true);
+    setPracticeTourOpen(false);
   }, []);
 
   const handleCloseCodex = useCallback(() => {
@@ -125,17 +132,20 @@ export default function App() {
   const toggleShowDojoScrollOnStart = () => {
     setShowDojoScrollOnStart((prev) => {
       const next = !prev;
-      try {
-        window.localStorage.setItem('trashdunk.dojoScroll', next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
+      writeStorageFlag(STORAGE_KEYS.dojoScroll, next);
       return next;
     });
   };
 
   const hudPhase = hud?.phase ?? null;
   const hudMode = hud?.mode ?? null;
+
+  useEffect(() => {
+    if (hudMode && hudMode !== 'practice') {
+      setLastMatchMode(hudMode);
+    }
+  }, [hudMode]);
+
   const hudPracticeKey =
     hud?.mode === 'practice' && hud.practiceStage === 'quiz' && hud.held
       ? `${hud.practiceRoom}:${hud.held.name}`
@@ -150,6 +160,7 @@ export default function App() {
       lastDojoRoundRef.current = null;
       setDojoRevealKey((prev) => (prev === null ? prev : null));
       setDojoScrollOpen((prev) => (prev ? false : prev));
+      setPracticeTourOpen((prev) => (prev ? false : prev));
       return;
     }
     // Entering Practice Dojo from Title (works for both button click and Enter/Space start)
@@ -159,17 +170,23 @@ export default function App() {
       setDojoRevealKey((prev) => (prev === null ? prev : null));
       return;
     }
-    if (hudPhase === 'paused' || dojoScrollOpen) {
+    if (hudPhase === 'paused' || dojoScrollOpen || practiceTourOpen) {
       setDojoRevealKey((prev) => (prev === null ? prev : null));
       return;
     }
     if (hudPhase === 'playing' && hudPracticeKey) {
+      if (!practiceTourDone) {
+        lastDojoRoundRef.current = hudPracticeKey;
+        setPracticeTourOpen(true);
+        setDojoRevealKey((prev) => (prev === null ? prev : null));
+        return;
+      }
       if (lastDojoRoundRef.current !== hudPracticeKey) {
         lastDojoRoundRef.current = hudPracticeKey;
         setDojoRevealKey(hudPracticeKey);
       }
     }
-  }, [hudPhase, hudMode, hudPracticeKey, dojoScrollOpen, showDojoScrollOnStart]);
+  }, [hudPhase, hudMode, hudPracticeKey, dojoScrollOpen, showDojoScrollOnStart, practiceTourDone, practiceTourOpen]);
 
   // Touch joystick state (DOM ref driven for zero latency)
   const stickRef = useRef<HTMLDivElement | null>(null);
@@ -189,31 +206,42 @@ export default function App() {
     };
   }, []);
 
-  const anyModalOpen = dictOpen || codexOpen || catEditorOpen || dojoScrollOpen;
+  const anyModalOpen =
+    dictOpen ||
+    codexOpen ||
+    catEditorOpen ||
+    dojoScrollOpen ||
+    practiceTourOpen ||
+    onboardingMode !== 'closed';
 
   useEffect(() => {
     engineRef.current?.setInputBlocked(anyModalOpen);
   }, [anyModalOpen]);
 
   useEffect(() => {
-    if (!dictOpen && !codexOpen && !catEditorOpen) return;
+    if (!dictOpen && !codexOpen && !catEditorOpen && !practiceTourOpen && onboardingMode === 'closed') return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.defaultPrevented) return;
       if (document.querySelector('[data-nested-modal="true"]')) return;
       e.preventDefault();
       if (dictOpen) setDictOpen(false);
       else if (codexOpen) setCodexOpen(false);
-      else if (catEditorOpen) {
+      else if (practiceTourOpen) {
+        handleClosePracticeTour();
+      } else if (onboardingMode !== 'closed') {
+        writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
+        setOnboardingMode('closed');
+      } else if (catEditorOpen) {
         setCatEditorOpen(false);
         engineRef.current?.setPreviewMode(false);
       }
     };
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
-  }, [dictOpen, codexOpen, catEditorOpen]);
+  }, [dictOpen, codexOpen, catEditorOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!hud || hud.phase !== 'playing' || dojoScrollOpen) return;
+    if (!hud || hud.phase !== 'playing' || dojoScrollOpen || practiceTourOpen) return;
     if ((e.target as HTMLElement).closest('button')) return;
     if (hud.mode === 'practice') {
       if (hud.practiceStage === 'quiz' || hud.practiceStage === 'result') {
@@ -773,7 +801,10 @@ export default function App() {
           </div>
 
           {/* Timer & Utility controls */}
-          <div className="flex items-center gap-2 pointer-events-auto">
+          <div
+            data-dojo-tour={isPractice ? 'header' : undefined}
+            className="flex items-center gap-2 pointer-events-auto"
+          >
             {isPractice ? (
               <div className="text-right mr-1 min-w-[96px]">
                 <div
@@ -816,6 +847,20 @@ export default function App() {
                       : '残り秒'}
                 </div>
               </div>
+            )}
+
+            {isPractice && (
+              <button
+                type="button"
+                onClick={() => {
+                  engineRef.current?.setPaused(false);
+                  setPracticeTourOpen(true);
+                }}
+                aria-label="道場の遊び方"
+                className="w-10 h-10 rounded-lg border flex items-center justify-center cursor-pointer bg-[#1a110d]/90 border-[#c89e4b]/50 text-[#f3d98b] hover:bg-[#2c1e16]"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
             )}
 
             <button
@@ -946,7 +991,10 @@ export default function App() {
           answered={hud.practiceAnswered}
           correct={hud.practiceCorrect}
           animateReveal={
-            dojoPromptAnim && dojoRevealKey === `${hud.practiceRoom}:${hud.held.name}`
+            dojoPromptAnim &&
+            practiceTourDone &&
+            !practiceTourOpen &&
+            dojoRevealKey === `${hud.practiceRoom}:${hud.held.name}`
           }
           sizeCm={hud.held.sizeCm}
           rulerMaxCm={hud.held.rulerMaxCm}
@@ -969,17 +1017,34 @@ export default function App() {
       </div>
 
       {/* Overlays */}
-      {hud?.phase === 'title' && !catEditorOpen && (
+      {hud?.phase === 'title' &&
+        !catEditorOpen &&
+        onboardingMode !== 'notice' &&
+        onboardingMode !== 'profile' && (
         <TitleOverlay
           mode={hud.mode}
+          matchMode={lastMatchMode}
           bestScore={hud.bestScore}
+          playerName={playerName}
           catName={getCatDisplayName(catConfig)}
           equippedTitle={codexSummary.equippedTitle}
           codexUnlocked={codexSummary.unlocked}
           codexTotal={codexSummary.total}
           dojoPromptAnim={dojoPromptAnim}
+          showDojoScrollOnStart={showDojoScrollOnStart}
           onToggleDojoPromptAnim={toggleDojoPromptAnim}
-          onSelectMode={(m) => engineRef.current?.setMode(m)}
+          onToggleShowDojoScrollOnStart={toggleShowDojoScrollOnStart}
+          onSelectMode={(m) => {
+            if (m !== 'practice') setLastMatchMode(m);
+            engineRef.current?.setMode(m);
+          }}
+          onFlipToDojo={() => {
+            if (hud.mode !== 'practice') setLastMatchMode(hud.mode);
+            engineRef.current?.setMode('practice');
+          }}
+          onFlipToMatch={() => {
+            engineRef.current?.setMode(lastMatchMode);
+          }}
           onStart={() => {
             engineRef.current?.setPreviewMode(false);
             setCatEditorOpen(false);
@@ -995,6 +1060,48 @@ export default function App() {
             setCatEditorTab('preset');
             setCatEditorOpen(true);
             engineRef.current?.setPreviewMode(true);
+          }}
+          onOpenOnboarding={() => {
+            if (hud.mode === 'practice') {
+              engineRef.current?.setMode(lastMatchMode);
+            }
+            setOnboardingMode('tour');
+          }}
+          onOpenNotice={() => setOnboardingMode('notice')}
+        />
+      )}
+
+      {hud?.phase === 'title' && (onboardingMode === 'notice' || onboardingMode === 'profile') && (
+        <OnboardingModal
+          step={onboardingMode}
+          playerName={playerName}
+          catConfig={catConfig}
+          onChangeStep={(next) => setOnboardingMode(next)}
+          onChangePlayerName={(name) => {
+            setPlayerName(name);
+            writeStorageString(STORAGE_KEYS.playerName, name);
+          }}
+          onSelectCatPreset={(cfg) => {
+            setCatConfig(cfg);
+            engineRef.current?.setCatConfig(cfg, false, true);
+          }}
+          onStartTour={() => setOnboardingMode('tour')}
+          onSkip={() => {
+            writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
+            setOnboardingMode('closed');
+          }}
+        />
+      )}
+
+      {hud?.phase === 'title' && onboardingMode === 'tour' && (
+        <SpotlightTour
+          onOpenProfile={() => setOnboardingMode('profile')}
+          onFinish={(startImmediately) => {
+            writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
+            setOnboardingMode('closed');
+            if (startImmediately) {
+              engineRef.current?.startGame(hud.mode);
+            }
           }}
         />
       )}
@@ -1024,6 +1131,10 @@ export default function App() {
           isPractice={hud.mode === 'practice'}
           dojoPromptAnim={dojoPromptAnim}
           onToggleDojoPromptAnim={toggleDojoPromptAnim}
+          onOpenDojoGuide={() => {
+            engineRef.current?.setPaused(false);
+            setPracticeTourOpen(true);
+          }}
           onOpenScroll={() => {
             setDojoScrollMode('peek');
             engineRef.current?.setPaused(false);
@@ -1033,6 +1144,17 @@ export default function App() {
           onFinish={() => engineRef.current?.finishPractice()}
           onRestart={() => engineRef.current?.startGame(hud.mode)}
           onTitle={() => engineRef.current?.returnToTitle()}
+        />
+      )}
+
+      {isPlaying && isPractice && !dojoScrollOpen && practiceTourOpen && (
+        <SpotlightTour
+          steps={DOJO_SPOTLIGHT_STEPS}
+          theme="dojo"
+          ariaLabel="障子道場の遊び方"
+          finishLabel="修行スタート"
+          showStartButton={false}
+          onFinish={() => handleClosePracticeTour()}
         />
       )}
 
@@ -1048,6 +1170,7 @@ export default function App() {
       {hud?.phase === 'finished' && hud.summary && (
         <ResultOverlay
           summary={hud.summary}
+          playerName={playerName}
           onReplay={() => engineRef.current?.startGame(hud.mode)}
           onTitle={() => engineRef.current?.returnToTitle()}
           onOpenDict={() => setDictOpen(true)}
@@ -1092,7 +1215,15 @@ export default function App() {
         />
       )}
 
-      {dictOpen && <ShibuyaDictModal onClose={handleCloseDict} />}
+      {dictOpen && (
+        <ShibuyaDictModal
+          onClose={handleCloseDict}
+          onOpenAssetReview={() => {
+            setDictOpen(false);
+            onOpenAssetReview();
+          }}
+        />
+      )}
 
       {/* WebGL fallback notice if unavailable */}
       {hud?.webglError && (
@@ -1105,4 +1236,42 @@ export default function App() {
       )}
     </div>
   );
+}
+
+function isAssetReviewUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('view') === 'assets';
+}
+
+export default function App() {
+  const [reviewOpen, setReviewOpen] = useState<boolean>(() => isAssetReviewUrl());
+
+  useEffect(() => {
+    const onPopState = () => setReviewOpen(isAssetReviewUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openReview = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'assets');
+      window.history.replaceState({}, '', url.toString());
+    }
+    setReviewOpen(true);
+  }, []);
+
+  const closeReview = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      window.history.replaceState({}, '', url.toString());
+    }
+    setReviewOpen(false);
+  }, []);
+
+  if (reviewOpen) {
+    return <AssetReviewPage onExit={closeReview} />;
+  }
+  return <GameApp onOpenAssetReview={openReview} />;
 }

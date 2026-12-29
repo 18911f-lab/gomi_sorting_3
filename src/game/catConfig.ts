@@ -1,3 +1,5 @@
+import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
+
 export type CatPattern = 'tabby' | 'calico' | 'tuxedo' | 'solid';
 export type CatEarStyle = 'pointy' | 'round' | 'lop' | 'big';
 export type CatTailStyle = 'stub' | 'long' | 'fluffy' | 'curly';
@@ -401,14 +403,10 @@ export const CAT_PRESETS: CatPreset[] = [
 
 export const DEFAULT_CAT_CONFIG: CatConfig = { ...CAT_PRESETS[0].config };
 
-const STORAGE_KEY = 'trashdunk_cat_config_v1';
-
 export function loadCatConfig(): CatConfig {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CAT_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<CatConfig>;
-    return {
+  const parsed = readStorageJson<CatConfig>(STORAGE_KEYS.catConfig);
+  if (!parsed) return { ...DEFAULT_CAT_CONFIG };
+  return {
       presetId: typeof parsed.presetId === 'string' ? parsed.presetId : null,
       coatId: CAT_COATS.some((c) => c.id === parsed.coatId) ? parsed.coatId! : DEFAULT_CAT_CONFIG.coatId,
       pattern: CAT_PATTERNS.some((p) => p.id === parsed.pattern) ? parsed.pattern! : DEFAULT_CAT_CONFIG.pattern,
@@ -419,13 +417,8 @@ export function loadCatConfig(): CatConfig {
       accessory: CAT_ACCESSORIES.some((a) => a.id === parsed.accessory) ? parsed.accessory! : DEFAULT_CAT_CONFIG.accessory,
       costume: CAT_COSTUMES.some((c) => c.id === parsed.costume) ? parsed.costume! : DEFAULT_CAT_CONFIG.costume,
       chonk: CAT_CHONKS.some((c) => c.id === parsed.chonk) ? parsed.chonk! : DEFAULT_CAT_CONFIG.chonk,
-    };
-  } catch {
-    return { ...DEFAULT_CAT_CONFIG };
-  }
+  };
 }
-
-const PROGRESS_STORAGE_KEY = 'trashdunk_progress_v1';
 
 export const DEFAULT_PROGRESS: PlayerProgress = {
   totalBurnOk: 0,
@@ -438,30 +431,21 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
 };
 
 export function loadPlayerProgress(): PlayerProgress {
-  try {
-    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PROGRESS };
-    const p = JSON.parse(raw) as Partial<PlayerProgress>;
-    return {
-      totalBurnOk: Math.max(0, Number(p.totalBurnOk) || 0),
-      totalResOk: Math.max(0, Number(p.totalResOk) || 0),
-      totalDunks: Math.max(0, Number(p.totalDunks) || 0),
-      totalGoldOk: Math.max(0, Number(p.totalGoldOk) || 0),
-      maxCombo: Math.max(0, Number(p.maxCombo) || 0),
-      bestScore: Math.max(0, Number(p.bestScore) || 0),
-      gamesPlayed: Math.max(0, Number(p.gamesPlayed) || 0),
-    };
-  } catch {
-    return { ...DEFAULT_PROGRESS };
-  }
+  const p = readStorageJson<PlayerProgress>(STORAGE_KEYS.progress);
+  if (!p) return { ...DEFAULT_PROGRESS };
+  return {
+    totalBurnOk: Math.max(0, Number(p.totalBurnOk) || 0),
+    totalResOk: Math.max(0, Number(p.totalResOk) || 0),
+    totalDunks: Math.max(0, Number(p.totalDunks) || 0),
+    totalGoldOk: Math.max(0, Number(p.totalGoldOk) || 0),
+    maxCombo: Math.max(0, Number(p.maxCombo) || 0),
+    bestScore: Math.max(0, Number(p.bestScore) || 0),
+    gamesPlayed: Math.max(0, Number(p.gamesPlayed) || 0),
+  };
 }
 
 export function savePlayerProgress(progress: PlayerProgress): void {
-  try {
-    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // Ignore storage errors
-  }
+  writeStorageJson(STORAGE_KEYS.progress, progress);
 }
 
 export function isCostumeUnlocked(id: CatCostumeId, p: PlayerProgress): boolean {
@@ -544,11 +528,7 @@ export function getCostumeOption(id: CatCostumeId): CatCostumeOption {
 }
 
 export function saveCatConfig(cfg: CatConfig): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-  } catch {
-    // Ignore storage errors
-  }
+  writeStorageJson(STORAGE_KEYS.catConfig, cfg);
 }
 
 export function getCoatPalette(coatId: string): CatCoatPalette {

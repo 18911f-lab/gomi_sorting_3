@@ -1,8 +1,8 @@
 // Procedural Web Audio API sound effects — zero external files.
 
-const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+import { readStorageFlag, STORAGE_KEYS, writeStorageFlag } from './storage';
 
-const MUTE_STORAGE_KEY = 'trashdunk.muted';
+const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
 export class ArcadeAudio {
   private ctx: AudioContext | null = null;
@@ -10,20 +10,12 @@ export class ArcadeAudio {
   public muted = false;
 
   constructor() {
-    try {
-      this.muted = localStorage.getItem(MUTE_STORAGE_KEY) === '1';
-    } catch {
-      this.muted = false;
-    }
+    this.muted = readStorageFlag(STORAGE_KEYS.muted, false);
   }
 
   public setMuted(muted: boolean) {
     this.muted = muted;
-    try {
-      localStorage.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0');
-    } catch {
-      // ignore storage errors
-    }
+    writeStorageFlag(STORAGE_KEYS.muted, muted);
     if (!muted) this.unlock();
   }
 

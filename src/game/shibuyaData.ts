@@ -1,4 +1,4 @@
-// Generated from public/assets/aistudio/shibuya_gomi_bunbetsu_fbcbe4e8.csv
+// Generated from data/shibuya_gomi_bunbetsu.csv
 // Source: 東京都渋谷区 (2026/6/30 更新)
 import type { TrashKind } from './types';
 
@@ -62,11 +62,11 @@ export const SHIBUYA_TRASH_KINDS: TrashKind[] = [
   {
     "id": "sb_burn_5",
     "modelId": "paper",
-    "name": "カード（紙・プラスチック製）",
+    "name": "カード（紙製）",
     "category": "burn",
     "officialCategory": "可燃ごみ",
     "shortDesc": "プラスチック製のものは資源",
-    "tip": "[可燃ごみ] プラスチック製のものは資源"
+    "tip": "[可燃ごみ] 公式表記「カード（紙・プラスチック製）」。プラスチック製のものは資源"
   },
   {
     "id": "sb_burn_6",
@@ -89,11 +89,11 @@ export const SHIBUYA_TRASH_KINDS: TrashKind[] = [
   {
     "id": "sb_burn_8",
     "modelId": "papercup",
-    "name": "カップめん容器（紙・プラスチック製）",
+    "name": "カップめん容器（紙製・汚れあり）",
     "category": "burn",
     "officialCategory": "可燃ごみ",
-    "shortDesc": "プラスチック製は資源",
-    "tip": "[可燃ごみ] プラスチック製は資源。汚れが落ちなければ可燃ごみ"
+    "shortDesc": "プラ製できれいなものは資源",
+    "tip": "[可燃ごみ] 公式表記「カップめん容器（紙・プラスチック製）」。プラスチック製は資源、汚れが落ちなければ可燃ごみ"
   },
   {
     "id": "sb_burn_9",
@@ -1145,11 +1145,11 @@ export const SHIBUYA_HARD_TRASH_KINDS: TrashKind[] = [
   {
     "id": "sb_burn_5",
     "modelId": "paper",
-    "name": "カード（紙・プラスチック製）",
+    "name": "カード（紙製）",
     "category": "burn",
     "officialCategory": "可燃ごみ",
     "shortDesc": "プラスチック製のものは資源",
-    "tip": "[可燃ごみ] プラスチック製のものは資源"
+    "tip": "[可燃ごみ] 公式表記「カード（紙・プラスチック製）」。プラスチック製のものは資源"
   },
   {
     "id": "sb_burn_6",
@@ -1172,11 +1172,11 @@ export const SHIBUYA_HARD_TRASH_KINDS: TrashKind[] = [
   {
     "id": "sb_burn_8",
     "modelId": "papercup",
-    "name": "カップめん容器（紙・プラスチック製）",
+    "name": "カップめん容器（紙製・汚れあり）",
     "category": "burn",
     "officialCategory": "可燃ごみ",
-    "shortDesc": "プラスチック製は資源",
-    "tip": "[可燃ごみ] プラスチック製は資源。汚れが落ちなければ可燃ごみ"
+    "shortDesc": "プラ製できれいなものは資源",
+    "tip": "[可燃ごみ] 公式表記「カップめん容器（紙・プラスチック製）」。プラスチック製は資源、汚れが落ちなければ可燃ごみ"
   },
   {
     "id": "sb_burn_9",
@@ -3124,9 +3124,9 @@ export const SHIBUYA_ALL_ITEMS: ShibuyaCatalogItem[] = [
   },
   {
     "id": "sb_5",
-    "name": "カード（紙・プラスチック製）",
+    "name": "カード（紙製）",
     "officialCategory": "可燃ごみ",
-    "notes": "プラスチック製のものは資源"
+    "notes": "公式表記「カード（紙・プラスチック製）」。プラスチック製のものは資源"
   },
   {
     "id": "sb_6",
@@ -3142,9 +3142,9 @@ export const SHIBUYA_ALL_ITEMS: ShibuyaCatalogItem[] = [
   },
   {
     "id": "sb_8",
-    "name": "カップめん容器（紙・プラスチック製）",
+    "name": "カップめん容器（紙製・汚れあり）",
     "officialCategory": "可燃ごみ",
-    "notes": "プラスチック製は資源。汚れが落ちなければ可燃ごみ"
+    "notes": "公式表記「カップめん容器（紙・プラスチック製）」。プラスチック製は資源。汚れが落ちなければ可燃ごみ"
   },
   {
     "id": "sb_9",

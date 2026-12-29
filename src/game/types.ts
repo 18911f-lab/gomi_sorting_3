@@ -67,7 +67,7 @@ export const MODE_CONFIGS: Record<GameMode, ModeConfig> = {
   standard: {
     id: 'standard',
     label: 'スタンダード',
-    sublabel: '2択(120品目) · 90秒 · 残り30秒で移動',
+    sublabel: '2択(120品目) · 90秒 · 残り30秒でゴール移動',
     duration: 90,
     movingHoopsAt: 30,
     missPenaltySec: 5,
@@ -189,6 +189,7 @@ export interface PracticeResultInfo {
   tip: string;
   sizeCm: number;
   has30cmRule: boolean;
+  strictOver30: boolean;
   isBulkyBySize: boolean;
 }
 

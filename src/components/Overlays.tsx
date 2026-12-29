@@ -1,61 +1,112 @@
-import { Award, BookOpen, Cat, Pause, Play, RotateCcw, ScrollText, Trophy } from 'lucide-react';
+import { ArrowLeftRight, Award, BookOpen, Cat, HelpCircle, Pause, Play, RotateCcw, ScrollText, Trophy } from 'lucide-react';
 import { SHIBUYA_META } from '../game/shibuyaData';
 import { CATEGORY_META, GameMode, GameSummary, MODE_CONFIGS } from '../game/types';
 
+type MatchMode = Exclude<GameMode, 'practice'>;
+
 interface TitleOverlayProps {
   mode: GameMode;
+  matchMode: MatchMode;
   bestScore: number;
+  playerName: string;
   catName: string;
   equippedTitle: string | null;
   codexUnlocked: number;
   codexTotal: number;
   dojoPromptAnim: boolean;
+  showDojoScrollOnStart: boolean;
   onToggleDojoPromptAnim: () => void;
+  onToggleShowDojoScrollOnStart: () => void;
   onSelectMode: (m: GameMode) => void;
+  onFlipToDojo: () => void;
+  onFlipToMatch: () => void;
   onStart: () => void;
   onOpenDict: () => void;
   onOpenCodex: () => void;
   onOpenCatEditor: () => void;
+  onOpenOnboarding: () => void;
+  onOpenNotice: () => void;
 }
 
-const MODES: GameMode[] = ['standard', 'hard', 'blitz', 'practice'];
+const MATCH_MODES: MatchMode[] = ['standard', 'hard', 'blitz'];
 
 export function TitleOverlay({
   mode,
+  matchMode,
   bestScore,
+  playerName,
   catName,
   equippedTitle,
   codexUnlocked,
   codexTotal,
   dojoPromptAnim,
+  showDojoScrollOnStart,
   onToggleDojoPromptAnim,
+  onToggleShowDojoScrollOnStart,
   onSelectMode,
+  onFlipToDojo,
+  onFlipToMatch,
   onStart,
   onOpenDict,
   onOpenCodex,
   onOpenCatEditor,
+  onOpenOnboarding,
+  onOpenNotice,
 }: TitleOverlayProps) {
-  const cfg = MODE_CONFIGS[mode];
+  const isDojoSide = mode === 'practice';
+  const matchCfg = MODE_CONFIGS[matchMode];
+  const displayName = playerName.trim() || catName;
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col items-center justify-between px-5 py-8 sm:py-12 pointer-events-none">
-      {/* Upper brand title over live 3D arena */}
-      <div className="text-center mt-2 sm:mt-4">
+    <div className="fixed inset-0 z-30 flex flex-col items-center justify-between px-4 sm:px-5 py-7 sm:py-11 pointer-events-none">
+      {/* Upper brand header that smoothly shifts between stadium & Dojo themes */}
+      <div className="relative text-center mt-2 sm:mt-4 w-full max-w-md min-h-[96px] flex flex-col items-center justify-start">
         <div
-          className="text-xs sm:text-sm font-bold tracking-widest text-amber-300 mb-1.5"
-          style={{ textShadow: '0 2px 10px rgba(0,0,0,0.85)' }}
+          aria-hidden={isDojoSide}
+          className={`transition-all duration-300 ${
+            isDojoSide ? 'opacity-0 -translate-y-2 pointer-events-none absolute inset-x-0 top-0' : 'opacity-100 translate-y-0'
+          }`}
         >
-          3D TRASH SORTING BASKETBALL
+          <div
+            className="text-xs sm:text-sm font-bold tracking-widest text-amber-300 mb-1.5"
+            style={{ textShadow: '0 2px 10px rgba(0,0,0,0.85)' }}
+          >
+            3D TRASH SORTING BASKETBALL
+          </div>
+          <h1
+            className="text-5xl sm:text-6xl font-black tracking-tight text-white"
+            style={{
+              textShadow: '0 4px 0 #0a1624, 0 10px 28px rgba(0,0,0,0.75)',
+              textWrap: 'balance',
+            }}
+          >
+            分別ダンク <span className="font-num text-amber-400">DX</span>
+          </h1>
         </div>
-        <h1
-          className="text-5xl sm:text-6xl font-black tracking-tight text-white"
-          style={{
-            textShadow: '0 4px 0 #0a1624, 0 10px 28px rgba(0,0,0,0.75)',
-            textWrap: 'balance',
-          }}
+
+        <div
+          aria-hidden={!isDojoSide}
+          className={`transition-all duration-300 ${
+            isDojoSide ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none absolute inset-x-0 top-0'
+          }`}
         >
-          分別ダンク <span className="font-num text-amber-400">DX</span>
-        </h1>
+          <div
+            className="font-wa text-xs sm:text-sm font-bold tracking-[0.26em] text-[#f3d98b] mb-1.5"
+            style={{ textShadow: '0 2px 10px rgba(0,0,0,0.9)' }}
+          >
+            裏・四択稽古モード
+          </div>
+          <h1
+            className="font-wa text-4xl sm:text-5xl font-extrabold tracking-wider text-[#faf2de]"
+            style={{
+              textShadow: '0 4px 0 #2a140f, 0 0 20px rgba(184,50,39,0.5), 0 10px 28px rgba(0,0,0,0.82)',
+              textWrap: 'balance',
+            }}
+          >
+            分別障子道場
+          </h1>
+        </div>
+
         {equippedTitle && (
           <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-[3px] bg-[#1a110d]/90 border border-[#e5c46c]/75 font-wa text-xs font-bold tracking-[0.12em] text-[#f3d98b] shadow-lg">
             <Award className="w-3.5 h-3.5 text-[#e5c46c]" aria-hidden="true" />
@@ -64,134 +115,445 @@ export function TitleOverlay({
         )}
       </div>
 
-      {/* Bottom control card keeping the live warm-up cat & arena hoops visible in center */}
-      <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-white/15 bg-[#08131f]/90 p-5 sm:p-6 shadow-2xl">
-        <p className="text-sm text-slate-200 leading-relaxed text-center mb-4">
-          {mode === 'practice' ? (
-            <>
-              別空間の<span className="font-bold text-amber-300">分別障子道場</span>で全{SHIBUYA_META.totalItems}品目に挑戦！
-              <br />
-              <span className="text-sky-300 font-bold">
-                壁一面の4択障子を破って、奥に待つ新たなゴミへ進もう
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="font-bold text-sky-300">{SHIBUYA_META.municipality}ルール</span>でゴミを拾い、
-              {cfg.hoopCount === 4 ? (
-                <>
-                  <span className="font-bold text-red-400">可燃</span>・
-                  <span className="font-bold text-emerald-400">資源</span>・
-                  <span className="font-bold text-sky-400">不燃</span>・
-                  <span className="font-bold text-amber-300">粗大/他</span> にダンク！
-                </>
-              ) : (
-                <>
-                  <span className="font-bold text-red-400">可燃 (左)</span> と{' '}
-                  <span className="font-bold text-emerald-400">資源 (右)</span> にダンク！
-                </>
-              )}
-              <br />
-              <span className="text-amber-300 font-bold">
-                {cfg.hoopCount === 4
-                  ? `全${SHIBUYA_META.totalItems}品目出題 · 黄金は +5秒 & 得点2倍`
-                  : `2択 ${SHIBUYA_META.playableCount}品目 · 4択ハードは全${SHIBUYA_META.totalItems}品目`}
-              </span>
-            </>
-          )}
-        </p>
+      {/* Bottom 3D flipping card deck keeping the live warm-up cat & arena hoops visible in center */}
+      <div className="w-full max-w-md pointer-events-auto relative">
+        {/* Corner flip sign attached cleanly above the card's right edge (Front: horizontal deep-carved hinoki kifuda / Back: LED scoreboard) */}
+        <div className="relative h-12 flex items-center justify-end pr-1 sm:pr-2 mb-1 z-20 pointer-events-none">
+          {/* Front: Horizontal deep-carved hinoki cypress wood kifuda strap with braided golden cord & wooden bead */}
+          <button
+            data-tour="practice"
+            type="button"
+            aria-hidden={isDojoSide}
+            aria-label="裏・分別障子道場へ切り替える"
+            tabIndex={isDojoSide ? -1 : 0}
+            onClick={onFlipToDojo}
+            className={`kifuda-swing group relative flex items-center cursor-pointer focus:outline-none ${
+              isDojoSide ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100 pointer-events-auto'
+            }`}
+          >
+            {/* Twisted golden-yellow braided kumihimo cord entering from the left */}
+            <svg
+              width="24"
+              height="34"
+              viewBox="0 0 24 34"
+              className="block -mr-[5px] drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]"
+              aria-hidden="true"
+            >
+              <path
+                d="M0 5 C8 9, 14 13, 23 15"
+                fill="none"
+                stroke="#d97706"
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M0 5 C8 9, 14 13, 23 15"
+                fill="none"
+                stroke="#fde047"
+                strokeWidth="2.6"
+                strokeDasharray="3.2 2.8"
+                strokeLinecap="round"
+              />
+              <path
+                d="M0 29 C8 25, 14 21, 23 19"
+                fill="none"
+                stroke="#d97706"
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M0 29 C8 25, 14 21, 23 19"
+                fill="none"
+                stroke="#fde047"
+                strokeWidth="2.6"
+                strokeDasharray="3.2 2.8"
+                strokeDashoffset="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
 
-        {/* Interactive mode selector */}
-        <div
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/90 border border-white/10 mb-2.5"
-          role="tablist"
-          aria-label="ゲームモード"
-        >
-          {MODES.map((m) => {
-            const active = m === mode;
-            return (
-              <button
-                key={m}
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelectMode(m)}
-                className={`py-2 px-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                {MODE_CONFIGS[m].label}
-              </button>
-            );
-          })}
+            {/* Round pale wooden bead cinching the cord */}
+            <span
+              className="wood-bead relative z-10 w-[14px] h-[16px] rounded-full -mr-[4px] shrink-0"
+              aria-hidden="true"
+            />
+
+            {/* Short braided cord tail entering the hole */}
+            <span
+              className="relative z-[5] w-[8px] h-[10px] -mr-[5px] flex flex-col justify-between py-[1px] shrink-0"
+              aria-hidden="true"
+            >
+              <span className="h-[3px] w-full rounded-full bg-gradient-to-r from-amber-300 to-amber-600 rotate-[14deg]" />
+              <span className="h-[3px] w-full rounded-full bg-gradient-to-r from-amber-300 to-amber-600 rotate-[-14deg]" />
+            </span>
+
+            {/* Horizontal deep-carved hinoki wood tag */}
+            <span className="kifuda-wood relative pl-[9px] pr-[6px] py-[4px] rounded-[5px] flex items-center select-none">
+              {/* Drilled cord hole on the left */}
+              <span
+                className="w-[5px] h-[8px] rounded-full bg-[#361c09] shadow-[inset_0_1px_2px_rgba(0,0,0,0.9),0_0.5px_0_rgba(255,240,220,0.55)] mr-[4px] shrink-0"
+                aria-hidden="true"
+              />
+              {/* Outer burned double-groove carved frame */}
+              <span className="kifuda-groove rounded-[5px] p-[1.5px]">
+                {/* Inner deeply recessed dark wood bed */}
+                <span className="kifuda-bed rounded-[3.5px] px-[10px] py-[3px] flex items-center gap-1.5 leading-none whitespace-nowrap">
+                  <span className="kifuda-text font-brush font-bold text-[19px] tracking-[0.1em] leading-none">
+                    障子道場
+                  </span>
+                  <span className="kifuda-text text-[11px] font-bold leading-none opacity-90 flex items-center gap-0.5">
+                    <span>裏</span>
+                    <ArrowLeftRight className="w-2.5 h-2.5" aria-hidden="true" />
+                  </span>
+                </span>
+              </span>
+            </span>
+          </button>
+
+          {/* Back: Stadium LED scoreboard button to return to matches */}
+          <button
+            type="button"
+            aria-hidden={!isDojoSide}
+            tabIndex={isDojoSide ? 0 : -1}
+            onClick={onFlipToMatch}
+            className={`led-board group absolute right-1 sm:right-2 inline-flex items-center gap-2.5 px-4 py-2 rounded-[8px] border-2 border-slate-500/85 hover:border-transparent focus-visible:border-transparent active:border-transparent focus-visible:outline-none text-amber-300 transition-all duration-300 cursor-pointer whitespace-nowrap ${
+              isDojoSide
+                ? 'opacity-100 pointer-events-auto scale-100 delay-150'
+                : 'opacity-0 pointer-events-none scale-90'
+            }`}
+          >
+            {/* Orbiting red/yellow/white LED dots blinking simultaneously around the scoreboard on hover/focus/active */}
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-[5px] w-[calc(100%+10px)] h-[calc(100%+10px)] overflow-visible opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100 transition-opacity duration-200"
+            >
+              <rect
+                x="2"
+                y="2"
+                rx="9"
+                ry="9"
+                pathLength={100}
+                fill="none"
+                stroke="#ef4444"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="0.1 12.4"
+                className="led-chase-dot"
+                style={{
+                  width: 'calc(100% - 4px)',
+                  height: 'calc(100% - 4px)',
+                  animationDelay: '0s, 0s',
+                  filter: 'drop-shadow(0 0 4px #ef4444)',
+                }}
+              />
+              <rect
+                x="2"
+                y="2"
+                rx="9"
+                ry="9"
+                pathLength={100}
+                fill="none"
+                stroke="#fde047"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="0.1 12.4"
+                className="led-chase-dot"
+                style={{
+                  width: 'calc(100% - 4px)',
+                  height: 'calc(100% - 4px)',
+                  animationDelay: '-0.217s, 0s',
+                  filter: 'drop-shadow(0 0 4px #fde047)',
+                }}
+              />
+              <rect
+                x="2"
+                y="2"
+                rx="9"
+                ry="9"
+                pathLength={100}
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="0.1 12.4"
+                className="led-chase-dot"
+                style={{
+                  width: 'calc(100% - 4px)',
+                  height: 'calc(100% - 4px)',
+                  animationDelay: '-0.433s, 0s',
+                  filter: 'drop-shadow(0 0 4px #ffffff)',
+                }}
+              />
+            </svg>
+
+            <span className="px-2 py-0.5 rounded-[3px] bg-amber-400/20 border border-amber-400/55 font-num text-[11px] font-black tracking-widest text-amber-300 leading-none led-text">
+              GAME
+            </span>
+            <span className="text-sm font-black tracking-wider text-amber-200 led-text">
+              試合へ戻る
+            </span>
+            <ArrowLeftRight className="w-4 h-4 text-amber-300" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="text-xs text-slate-300 text-center mb-3 flex items-center justify-center gap-2">
-          <span>{cfg.sublabel}</span>
-          {bestScore > 0 && (
-            <>
-              <span className="text-slate-500">·</span>
-              <span className="inline-flex items-center gap-1 text-amber-300 font-bold tabular-nums">
-                <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
-                BEST {bestScore}
-              </span>
-            </>
-          )}
-        </div>
-
-        {mode === 'practice' && (
-          <div className="mb-3.5 flex items-center justify-between gap-2 rounded-lg border border-[#c89e4b]/35 bg-[#1b120e]/85 px-3 py-1.5 text-xs">
-            <span className="font-wa font-bold text-[#efe3c8]">お題の登場演出</span>
-            <button
-              type="button"
-              onClick={onToggleDojoPromptAnim}
-              className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
-                dojoPromptAnim
-                  ? 'bg-[#b83227] border-[#e5c46c]/80 text-[#faf2de]'
-                  : 'bg-slate-800 border-white/15 text-slate-200 hover:bg-slate-700'
+        {/* Main 3D Flip Card */}
+        <div className="flip-scene">
+          <div className={`flip-card grid ${isDojoSide ? 'is-flipped' : ''}`}>
+            {/* FRONT FACE: Pop Stadium Basketball Match Menu */}
+            <div
+              aria-hidden={isDojoSide}
+              className={`flip-face col-start-1 row-start-1 rounded-2xl border border-white/15 bg-[#08131f]/90 p-5 sm:p-6 shadow-2xl flex flex-col justify-between ${
+                isDojoSide ? 'pointer-events-none' : ''
               }`}
             >
-              {dojoPromptAnim ? '中央→上（ON）' : '最初から上（OFF）'}
-            </button>
+              <div>
+                <p className="text-sm sm:text-[15px] text-slate-200 leading-relaxed text-center mb-3.5">
+                  {matchCfg.hoopCount === 4 ? (
+                    <>
+                      ゴミを拾って{' '}
+                      <span className="font-bold text-red-400">可燃</span>・
+                      <span className="font-bold text-emerald-400">資源</span>・
+                      <span className="font-bold text-sky-400">不燃</span>・
+                      <span className="font-bold text-amber-300">粗大/他</span>
+                      <span className="whitespace-nowrap">にダンク！</span>
+                    </>
+                  ) : (
+                    <>
+                      ゴミを拾って{' '}
+                      <span className="font-bold text-red-400">可燃(左)</span>・
+                      <span className="font-bold text-emerald-400">資源(右)</span>
+                      <span className="whitespace-nowrap">にダンク！</span>
+                    </>
+                  )}
+                </p>
+
+                {/* Interactive match mode selector (timed basketball matches only) */}
+                <div
+                  data-tour="modes"
+                  className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900/90 border border-white/10 mb-2.5"
+                  role="tablist"
+                  aria-label="試合モード"
+                >
+                  {MATCH_MODES.map((m) => {
+                    const active = m === matchMode;
+                    return (
+                      <button
+                        key={m}
+                        role="tab"
+                        aria-selected={active}
+                        tabIndex={isDojoSide ? -1 : 0}
+                        onClick={() => onSelectMode(m)}
+                        className={`py-2.5 px-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-amber-400 text-slate-950 shadow-sm'
+                            : 'text-slate-300 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        {MODE_CONFIGS[m].label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="text-sm text-slate-300 text-center mb-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+                  <span>{matchCfg.sublabel}</span>
+                  {!isDojoSide && bestScore > 0 && (
+                    <>
+                      <span className="text-slate-500">·</span>
+                      <span className="inline-flex items-center gap-1 text-amber-300 font-bold tabular-nums">
+                        <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                        BEST {bestScore}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex gap-2">
+                  <button
+                    data-tour="cat"
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onOpenCatEditor}
+                    className="py-3.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:translate-y-0.5 text-white border border-white/15 font-bold text-xs sm:text-sm flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#0f172a] transition-all cursor-pointer whitespace-nowrap min-w-[104px] max-w-[148px]"
+                  >
+                    <Cat className="w-4 h-4 text-amber-300 mb-0.5" aria-hidden="true" />
+                    <span className="truncate max-w-full">選手: {displayName} ▸</span>
+                  </button>
+                  <button
+                    data-tour="start"
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onStart}
+                    className="flex-1 py-3.5 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-0.5 text-slate-950 font-black text-lg tracking-wide flex items-center justify-center gap-2 shadow-[0_5px_0_#92400e] transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+                    試合スタート
+                  </button>
+                </div>
+
+                <div data-tour="links" className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onOpenCodex}
+                    className="shrink-0 inline-flex items-center gap-1 py-1 px-1 text-[#f3d98b] hover:text-[#faf2de] font-wa font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <ScrollText className="w-4 h-4 text-[#e5c46c]" aria-hidden="true" />
+                    皆伝帳({codexUnlocked}/{codexTotal})
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onOpenOnboarding}
+                    className="shrink-0 inline-flex items-center gap-1 py-1 px-1 text-slate-200 hover:text-white font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <HelpCircle className="w-4 h-4 text-slate-300" aria-hidden="true" />
+                    遊び方
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onOpenDict}
+                    className="shrink-0 inline-flex items-center gap-1 py-1 px-1 text-sky-300 hover:text-sky-200 font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                    品目一覧({SHIBUYA_META.totalItems})
+                  </button>
+                </div>
+
+                <div className="mt-2.5 pt-2 border-t border-white/10 text-center">
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? -1 : 0}
+                    onClick={onOpenNotice}
+                    className="text-[11px] font-bold text-slate-400 hover:text-slate-200 underline decoration-white/20 underline-offset-2 cursor-pointer"
+                  >
+                    ※非公式ファンメイド・ご案内
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* BACK FACE: Traditional Japanese Lacquer & Washi Shoji Dojo */}
+            <div
+              aria-hidden={!isDojoSide}
+              className={`flip-face flip-face-back col-start-1 row-start-1 relative wa-plaque rounded-2xl border-2 border-[#c89e4b]/85 p-5 sm:p-6 shadow-2xl flex flex-col justify-between ${
+                !isDojoSide ? 'pointer-events-none' : ''
+              }`}
+            >
+              {/* Subtle gold-leaf corner rivets matching in-dojo plaque */}
+              <span className="absolute top-2 left-2 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/75" aria-hidden="true" />
+              <span className="absolute top-2 right-2 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/75" aria-hidden="true" />
+              <span className="absolute bottom-2 left-2 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/75" aria-hidden="true" />
+              <span className="absolute bottom-2 right-2 w-1.5 h-1.5 rotate-45 bg-[#e5c46c]/75" aria-hidden="true" />
+
+              <div>
+                <p className="font-wa text-sm sm:text-[15px] text-[#faf2de] leading-relaxed text-center mb-3">
+                  時間無制限の<span className="font-extrabold text-[#f3d98b]">4択障子道場</span>。
+                  <br className="hidden sm:inline" />
+                  全{SHIBUYA_META.totalItems}品目の分別をじっくり極めよう！
+                </p>
+
+                {isDojoSide && bestScore > 0 && (
+                  <div className="mb-3 flex items-center justify-center gap-1.5 font-wa text-xs font-bold text-[#f3d98b] tabular-nums">
+                    <Trophy className="w-3.5 h-3.5 text-[#e5c46c]" aria-hidden="true" />
+                    <span>道場 BEST {bestScore}点</span>
+                  </div>
+                )}
+
+                <div className="space-y-2 mb-4">
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[#c89e4b]/35 bg-[#1a110d]/85 px-3 py-2 text-xs">
+                    <span className="font-wa font-bold text-[#efe3c8]">お題の登場演出</span>
+                    <button
+                      type="button"
+                      tabIndex={isDojoSide ? 0 : -1}
+                      onClick={onToggleDojoPromptAnim}
+                      className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
+                        dojoPromptAnim
+                          ? 'bg-[#b83227] border-[#e5c46c]/80 text-[#faf2de]'
+                          : 'bg-[#2a1d16] border-white/15 text-[#efe3c8]/80 hover:bg-[#3a281e]'
+                      }`}
+                    >
+                      {dojoPromptAnim ? '中央→上（ON）' : '最初から上（OFF）'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[#c89e4b]/35 bg-[#1a110d]/85 px-3 py-2 text-xs">
+                    <span className="font-wa font-bold text-[#efe3c8]">開始前の仙ネコ巻物</span>
+                    <button
+                      type="button"
+                      tabIndex={isDojoSide ? 0 : -1}
+                      onClick={onToggleShowDojoScrollOnStart}
+                      className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
+                        showDojoScrollOnStart
+                          ? 'bg-[#b83227] border-[#e5c46c]/80 text-[#faf2de]'
+                          : 'bg-[#2a1d16] border-white/15 text-[#efe3c8]/80 hover:bg-[#3a281e]'
+                      }`}
+                    >
+                      {showDojoScrollOnStart ? '表示（ON）' : 'スキップ（OFF）'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onOpenCatEditor}
+                    className="py-3.5 px-3.5 rounded-xl bg-[#2a1d16] hover:bg-[#3a281e] active:translate-y-0.5 text-[#faf2de] border border-[#c89e4b]/50 font-wa font-bold text-xs sm:text-sm flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#140b07] transition-all cursor-pointer whitespace-nowrap min-w-[104px] max-w-[148px]"
+                  >
+                    <Cat className="w-4 h-4 text-[#f3d98b] mb-0.5" aria-hidden="true" />
+                    <span className="truncate max-w-full">選手: {displayName} ▸</span>
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onStart}
+                    className="flex-1 py-3.5 px-6 rounded-xl bg-[#b83227] hover:bg-[#cc3c30] active:translate-y-0.5 border border-[#e5c46c] text-[#faf2de] font-wa font-black text-lg tracking-wider flex items-center justify-center gap-2 shadow-[0_5px_0_#591712] transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+                    道場へ入る
+                  </button>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onOpenCodex}
+                    className="shrink-0 inline-flex items-center gap-1 py-1 px-1 text-[#f3d98b] hover:text-[#faf2de] font-wa font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <ScrollText className="w-4 h-4 text-[#e5c46c]" aria-hidden="true" />
+                    皆伝帳({codexUnlocked}/{codexTotal})
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onOpenDict}
+                    className="shrink-0 inline-flex items-center gap-1 py-1 px-1 text-[#efe3c8] hover:text-[#faf2de] font-wa font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <BookOpen className="w-4 h-4 text-[#e5c46c]" aria-hidden="true" />
+                    品目一覧({SHIBUYA_META.totalItems})
+                  </button>
+                </div>
+
+                <div className="mt-2.5 pt-2 border-t border-[#c89e4b]/25 text-center">
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onOpenNotice}
+                    className="font-wa text-[11px] font-bold text-[#efe3c8]/65 hover:text-[#faf2de] underline decoration-[#c89e4b]/35 underline-offset-2 cursor-pointer"
+                  >
+                    ※非公式ファンメイド・ご案内
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-        )}
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onOpenCatEditor}
-            className="py-3.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:translate-y-0.5 text-white border border-white/15 font-bold text-xs sm:text-sm flex flex-col items-center justify-center leading-tight shadow-[0_5px_0_#0f172a] transition-all cursor-pointer whitespace-nowrap min-w-[92px]"
-          >
-            <Cat className="w-4 h-4 text-amber-300 mb-0.5" aria-hidden="true" />
-            <span>{catName}</span>
-          </button>
-          <button
-            onClick={onStart}
-            className="flex-1 py-3.5 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-0.5 text-slate-950 font-black text-lg tracking-wide flex items-center justify-center gap-2 shadow-[0_5px_0_#92400e] transition-all cursor-pointer whitespace-nowrap"
-          >
-            <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-            {mode === 'practice' ? '道場へ入る' : '試合スタート'}
-          </button>
-        </div>
-
-        <div className="mt-3.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-          <button
-            type="button"
-            onClick={onOpenCodex}
-            className="shrink-0 inline-flex items-center gap-1 text-[#f3d98b] hover:text-[#faf2de] font-wa font-bold cursor-pointer whitespace-nowrap"
-          >
-            <ScrollText className="w-3.5 h-3.5 text-[#e5c46c]" aria-hidden="true" />
-            皆伝帳({codexUnlocked}/{codexTotal})
-          </button>
-          <button
-            type="button"
-            onClick={onOpenDict}
-            className="shrink-0 inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-bold cursor-pointer whitespace-nowrap"
-          >
-            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-            品目一覧({SHIBUYA_META.totalItems})
-          </button>
         </div>
       </div>
     </div>
@@ -202,6 +564,7 @@ interface PauseOverlayProps {
   isPractice?: boolean;
   dojoPromptAnim?: boolean;
   onToggleDojoPromptAnim?: () => void;
+  onOpenDojoGuide?: () => void;
   onOpenScroll?: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -213,6 +576,7 @@ export function PauseOverlay({
   isPractice,
   dojoPromptAnim = true,
   onToggleDojoPromptAnim,
+  onOpenDojoGuide,
   onOpenScroll,
   onResume,
   onRestart,
@@ -249,6 +613,15 @@ export function PauseOverlay({
           >
             ゲームに戻る
           </button>
+          {isPractice && onOpenDojoGuide && (
+            <button
+              type="button"
+              onClick={onOpenDojoGuide}
+              className="w-full py-2 px-4 rounded-xl bg-[#3a2419] hover:bg-[#4d3022] border border-[#e5c46c]/65 text-[#faf2de] font-wa font-bold text-sm cursor-pointer whitespace-nowrap"
+            >
+              道場の遊び方ガイドを見る
+            </button>
+          )}
           {isPractice && onOpenScroll && (
             <button
               type="button"
@@ -286,6 +659,7 @@ export function PauseOverlay({
 
 interface ResultOverlayProps {
   summary: GameSummary;
+  playerName?: string;
   onReplay: () => void;
   onTitle: () => void;
   onOpenDict: () => void;
@@ -295,6 +669,7 @@ interface ResultOverlayProps {
 
 export function ResultOverlay({
   summary,
+  playerName,
   onReplay,
   onTitle,
   onOpenDict,
@@ -316,6 +691,7 @@ export function ResultOverlay({
         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4 mb-4">
           <div>
             <div className="text-xs text-slate-400 font-bold">
+              {playerName?.trim() ? `${playerName.trim()} · ` : ''}
               {MODE_CONFIGS[summary.mode].label}
               {summary.scoreMult > 1 ? ` (×${summary.scoreMult})` : ''} · {summary.mode === 'practice' ? '稽古終了' : '試合終了'}
             </div>

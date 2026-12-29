@@ -63,6 +63,7 @@ export function PracticeQuizOverlay({
       >
         <div
           key={shouldSlam ? `slam-${slamKey}` : 'static-plaque'}
+          data-dojo-tour="plaque"
           className={`${shouldSlam ? 'dojo-prompt-slam pointer-events-none ' : 'pointer-events-auto '}relative wa-plaque w-full max-w-md sm:max-w-lg rounded-md border-2 border-[#c89e4b]/80 px-4 py-2.5 sm:px-5 sm:py-3 text-center`}
         >
           {/* Traditional gold-leaf corner rivets */}
@@ -103,7 +104,10 @@ export function PracticeQuizOverlay({
                 正解の障子を選べ！
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#b83227]" aria-hidden="true" />
               </div>
-              <div className="mt-2 pt-2 border-t border-[#c89e4b]/30 flex justify-center">
+              <div
+                data-dojo-tour="ruler"
+                className="mt-2 pt-2 border-t border-[#c89e4b]/30 flex justify-center"
+              >
                 <RulerMeasureUI
                   variant="dojo"
                   sizeCm={sizeCm}
@@ -153,7 +157,13 @@ export function PracticeQuizOverlay({
                             : 'text-emerald-200 bg-emerald-950/75 border-emerald-400/50'
                         }`}
                       >
-                        {result.isBulkyBySize ? '30cm基準超過 → 粗大ごみ' : '30cm基準未満 → 通常区分'}
+                        {result.isBulkyBySize
+                          ? result.strictOver30
+                            ? '30cm超 → 粗大ごみ'
+                            : '30cm角以上 → 粗大ごみ'
+                          : result.strictOver30
+                            ? '30cm以下 → 通常区分'
+                            : '30cm未満 → 通常区分'}
                       </span>
                     )}
                   </div>
@@ -185,6 +195,7 @@ export function PracticeQuizOverlay({
       {/* Ultra-slim, boxless hint along very bottom edge so cat stays completely unobstructed */}
       {stage === 'quiz' && (
         <div
+          data-dojo-tour="hint"
           className="fixed inset-x-0 z-10 pointer-events-none text-center font-wa text-[11px] sm:text-xs font-semibold tracking-[0.12em] text-[#f5ebd6]/80"
           style={{
             bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))',

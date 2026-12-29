@@ -1,5 +1,6 @@
 import { loadPlayerProgress, type PlayerProgress } from './catConfig';
 import { SHIBUYA_META } from './shibuyaData';
+import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
 import type { GameSummary, TrashCategory } from './types';
 
 export type AchievementCategory = 'sorting' | 'dojo' | 'feats' | 'mastery';
@@ -29,7 +30,7 @@ export interface DojoCodexState {
   equippedTitleId: string | null;
 }
 
-export const CODEX_STORAGE_KEY = 'trashdunk_dojo_codex_v1';
+export const CODEX_STORAGE_KEY = STORAGE_KEYS.codex;
 export const CODEX_UNLOCK_EVENT = 'trashdunk:codex-unlocked';
 
 export const ACHIEVEMENT_CATEGORIES: Array<{ id: AchievementCategory | 'all'; label: string }> = [
@@ -214,9 +215,8 @@ export const DEFAULT_CODEX_STATE: DojoCodexState = {
 
 export function loadDojoCodex(): DojoCodexState {
   try {
-    const raw = localStorage.getItem(CODEX_STORAGE_KEY);
-    if (!raw) return syncUnlocks({ ...DEFAULT_CODEX_STATE }, loadPlayerProgress()).state;
-    const p = JSON.parse(raw) as Partial<DojoCodexState>;
+    const p = readStorageJson<DojoCodexState>(CODEX_STORAGE_KEY);
+    if (!p) return syncUnlocks({ ...DEFAULT_CODEX_STATE }, loadPlayerProgress()).state;
     const base: DojoCodexState = {
       totalNonburnOk: Math.max(0, Number(p.totalNonburnOk) || 0),
       totalOtherOk: Math.max(0, Number(p.totalOtherOk) || 0),
@@ -243,11 +243,7 @@ export function loadDojoCodex(): DojoCodexState {
 }
 
 export function saveDojoCodex(state: DojoCodexState): void {
-  try {
-    localStorage.setItem(CODEX_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore storage errors
-  }
+  writeStorageJson(CODEX_STORAGE_KEY, state);
 }
 
 function syncUnlocks(

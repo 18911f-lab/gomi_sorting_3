@@ -30,4 +30,10 @@
 ## 3. Role Mapping
 - Master allowlist: `/admins/{adminId}` (console-managed) + bootstrapped verified emails (`ktokmbk@gmail.com`, `18911f@gmail.com`, `17011f@gmail.com`).
 - Guests & Players: append-only `create` on `/reports/{reportId}` (with signed-in players also able to read their own submitted reports).
-- Admins: full moderation (`get`, `list`, resolve `update`, `delete`) on `/reports/{reportId}`.
+- Admins: full moderation (`get`, `list`, resolve `update`, `delete`) on `/reports/{reportId}` and `delete` moderation on `/scores/{scoreId}`.
+
+## 4. Leaderboard (`/scores/{scoreId}`) Invariants
+- No PII stored (display nickname, mode, YYYY-MM-DD dateKey, score, rank, maxCombo, accuracy, catPresetId, ownerUid, server createdAt).
+- Scores are strictly immutable (`allow update: if false;`) and bounded (`0 <= score <= 50000`, `0 <= maxCombo <= 200`, `0 <= accuracy <= 100`, `1 <= playerName <= 16` non-whitespace).
+- Public `list` rules explicitly validate `resource.data.mode in ['standard', 'hard', 'blitz', 'daily']`.
+- Only verified admins can `delete` entries.

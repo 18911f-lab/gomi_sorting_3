@@ -1,5 +1,6 @@
 import { CalendarCheck2, Flame, X } from 'lucide-react';
-import type { DailyOverview } from '../game/daily';
+import { type DailyOverview, formatDailyDateShort } from '../game/daily';
+import { CATEGORY_META } from '../game/types';
 
 interface DailyMissionModalProps {
   daily: DailyOverview;
@@ -72,6 +73,21 @@ export function DailyMissionModal({ daily, onClose }: DailyMissionModalProps) {
               {allDone ? 'コンプリート！' : '毎日0時更新'}
             </div>
           </div>
+        </div>
+
+        <div className="mb-3.5 rounded-xl border border-amber-400/30 bg-slate-900/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-slate-300 whitespace-nowrap">
+            {formatDailyDateShort(daily.dateKey)} のデイリー2択
+          </span>
+          <span className="font-black whitespace-nowrap">
+            <span className={CATEGORY_META[daily.stagePair[0]].textClass}>
+              {CATEGORY_META[daily.stagePair[0]].label}
+            </span>
+            <span className="text-slate-400 mx-1">×</span>
+            <span className={CATEGORY_META[daily.stagePair[1]].textClass}>
+              {CATEGORY_META[daily.stagePair[1]].label}
+            </span>
+          </span>
         </div>
 
         <ul className="space-y-3 mb-4">

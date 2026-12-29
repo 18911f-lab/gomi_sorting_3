@@ -1,4 +1,14 @@
 import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
+import type { TrashCategory } from './types';
+
+export const DAILY_STAGE_PAIRS: ReadonlyArray<[TrashCategory, TrashCategory]> = [
+  ['burn', 'res'],
+  ['burn', 'nonburn'],
+  ['burn', 'other'],
+  ['res', 'nonburn'],
+  ['res', 'other'],
+  ['nonburn', 'other'],
+];
 
 export type DailyMissionKind = 'play' | 'dunk' | 'burn' | 'res' | 'gold' | 'combo' | 'dojo';
 
@@ -32,6 +42,7 @@ export interface DailyOverview {
   missions: DailyMissionProgress[];
   completedCount: number;
   totalCount: number;
+  stagePair: [TrashCategory, TrashCategory];
 }
 
 const MISSION_POOL: DailyMissionDef[] = [
@@ -63,6 +74,19 @@ function getYesterdayKey(): string {
   const d = new Date();
   d.setDate(d.getDate() - 1);
   return formatLocalDate(d);
+}
+
+export function formatDailyDateShort(dateKey = getTodayKey()): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${Number(parts[1])}/${Number(parts[2])}`;
+}
+
+export function getDailyStagePair(dateKey = getTodayKey()): [TrashCategory, TrashCategory] {
+  const seed = hashString(`bunbetsu-daily-stage:${dateKey}`);
+  const pair = DAILY_STAGE_PAIRS[seed % DAILY_STAGE_PAIRS.length];
+  // Deterministically decide left/right ordering too for fresh court feel
+  return ((seed >>> 4) & 1) === 1 ? [pair[1], pair[0]] : [pair[0], pair[1]];
 }
 
 function hashString(input: string): number {
@@ -140,6 +164,7 @@ function toOverview(state: StoredDailyState): DailyOverview {
     missions,
     completedCount,
     totalCount: missions.length,
+    stagePair: getDailyStagePair(state.missionDate),
   };
 }
 

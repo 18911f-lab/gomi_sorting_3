@@ -62,6 +62,66 @@
         }
       },
       "required": ["role", "grantedAt"]
+    },
+    "Score": {
+      "title": "Score",
+      "description": "Public leaderboard entry for match modes and daily stages (no PII stored).",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["standard", "hard", "blitz", "daily"],
+          "description": "Game mode identifier."
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local YYYY-MM-DD date key for daily stage filtering."
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Player-chosen display nickname."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Final match score (0 to 50000)."
+        },
+        "rank": {
+          "type": "string",
+          "enum": ["S+", "S", "A", "B", "C"],
+          "description": "Earned rank badge."
+        },
+        "maxCombo": {
+          "type": "integer",
+          "description": "Highest combo reached during the match (0 to 200)."
+        },
+        "accuracy": {
+          "type": "integer",
+          "description": "Sorting accuracy percentage (0 to 100)."
+        },
+        "catPresetId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Cat coat preset id for avatar badge."
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "Authenticated submitter UID, or empty string for guest entries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the score was recorded."
+        }
+      },
+      "required": ["mode", "dateKey", "playerName", "score", "rank", "maxCombo", "accuracy", "catPresetId", "ownerUid", "createdAt"]
     }
   },
   "firestore": {
@@ -72,6 +132,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/Admin" },
       "description": "Console-managed admin role allowlist; completely locked from client reads and writes."
+    },
+    "/scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/Score" },
+      "description": "Public immutable leaderboard entries for standard, hard, blitz, and daily modes. Admins can delete invalid entries."
     }
   }
 }

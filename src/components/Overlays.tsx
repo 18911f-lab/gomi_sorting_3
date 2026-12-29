@@ -1,14 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Flag, Flame, HelpCircle, Info, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Trophy } from 'lucide-react';
-import type { DailyOverview } from '../game/daily';
+import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Film, Flag, Flame, HelpCircle, Image as ImageIcon, Info, Loader2, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Sparkles, Trophy } from 'lucide-react';
+import { type DailyOverview, formatDailyDateShort, getDailyStagePair } from '../game/daily';
+import {
+  downloadBlob,
+  exportHighlightOgpPng,
+  exportHighlightSlowMoVideo,
+  pickSupportedVideoMimeType,
+} from '../game/highlightVideo';
+import { syncCodexFromLeaderboard } from '../game/achievements';
+import { getCostumeOption, recordLeaderboardPostProgress } from '../game/catConfig';
+import {
+  getLocalTodayDateKey,
+  isScoreMode,
+  SCORE_NAME_MAX_LEN,
+  type ScoreMode,
+  submitLeaderboardScore,
+} from '../game/leaderboardDb';
 import {
   buildShareText,
   buildTwitterIntentUrl,
   getResultQuip,
+  getZeroMissMessage,
   renderShareCardBlob,
 } from '../game/shareCard';
 import { SHIBUYA_META } from '../game/shibuyaData';
 import { CATEGORY_META, GameMode, GameSummary, getNextRankInfo, MODE_CONFIGS } from '../game/types';
+import { SlowMoHighlightBg } from './SlowMoHighlightBg';
 
 type MatchMode = Exclude<GameMode, 'practice'>;
 
@@ -42,9 +59,15 @@ interface TitleOverlayProps {
   onOpenDaily: () => void;
   onOpenReport: () => void;
   daily?: DailyOverview;
+  revengeCount?: number;
+  onStartRevenge?: () => void;
+  autoPickup?: boolean;
+  vibrate?: boolean;
+  onToggleAutoPickup?: () => void;
+  onToggleVibrate?: () => void;
 }
 
-const MATCH_MODES: MatchMode[] = ['standard', 'hard', 'blitz'];
+const MATCH_MODES: MatchMode[] = ['standard', 'hard', 'blitz', 'daily'];
 
 export function TitleOverlay({
   view,
@@ -74,9 +97,17 @@ export function TitleOverlay({
   onOpenDaily,
   onOpenReport,
   daily,
+  revengeCount = 0,
+  onStartRevenge,
+  autoPickup = false,
+  vibrate = true,
+  onToggleAutoPickup,
+  onToggleVibrate,
 }: TitleOverlayProps) {
   const isDojoSide = view === 'modes' && mode === 'practice';
   const matchCfg = MODE_CONFIGS[matchMode];
+  const dailyPair = daily?.stagePair ?? getDailyStagePair();
+  const dailyDateLabel = formatDailyDateShort(daily?.dateKey);
   const displayName = playerName.trim() || catName;
 
   return (
@@ -443,7 +474,21 @@ export function TitleOverlay({
               >
                 <div>
                   <p className="text-sm sm:text-[15px] text-slate-200 leading-relaxed text-center mb-3.5">
-                    {matchCfg.hoopCount === 4 ? (
+                    {matchMode === 'daily' ? (
+                      <>
+                        <span className="font-num text-xs font-black text-amber-300 mr-1.5">
+                          {dailyDateLabel}限定
+                        </span>
+                        <span className={`font-bold ${CATEGORY_META[dailyPair[0]].textClass}`}>
+                          {CATEGORY_META[dailyPair[0]].label}(左)
+                        </span>
+                        ・
+                        <span className={`font-bold ${CATEGORY_META[dailyPair[1]].textClass}`}>
+                          {CATEGORY_META[dailyPair[1]].label}(右)
+                        </span>
+                        <span className="whitespace-nowrap">にダンク！</span>
+                      </>
+                    ) : matchCfg.hoopCount === 4 ? (
                       <>
                         ゴミを拾って{' '}
                         <span className="font-bold text-red-400">可燃</span>・
@@ -464,7 +509,7 @@ export function TitleOverlay({
 
                   <div
                     data-tour="modes"
-                    className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900/90 border border-white/10 mb-2.5"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/90 border border-white/10 mb-2.5"
                     role="tablist"
                     aria-label="試合モード"
                   >
@@ -480,7 +525,9 @@ export function TitleOverlay({
                           className={`py-2.5 px-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                             active
                               ? 'bg-amber-400 text-slate-950 shadow-sm'
-                              : 'text-slate-300 hover:text-white hover:bg-white/5'
+                              : m === 'daily'
+                                ? 'text-amber-200 hover:text-white hover:bg-amber-400/10'
+                                : 'text-slate-300 hover:text-white hover:bg-white/5'
                           }`}
                         >
                           {MODE_CONFIGS[m].label}
@@ -513,6 +560,40 @@ export function TitleOverlay({
                     <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
                     試合スタート
                   </button>
+                  {(onToggleAutoPickup || onToggleVibrate) && (
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      {onToggleAutoPickup && (
+                        <button
+                          type="button"
+                          tabIndex={isDojoSide ? -1 : 0}
+                          onClick={onToggleAutoPickup}
+                          title="ゴミに近づくだけで自動取得（黄金を意図的に選ぶのは難しくなります）"
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                            autoPickup
+                              ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                              : 'bg-slate-900/70 border-white/15 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          自動取得: {autoPickup ? 'ON' : 'OFF'}
+                        </button>
+                      )}
+                      {onToggleVibrate && (
+                        <button
+                          type="button"
+                          tabIndex={isDojoSide ? -1 : 0}
+                          onClick={onToggleVibrate}
+                          title="ダンク・ミス等のバイブレーション（対応端末のみ）"
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                            vibrate
+                              ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                              : 'bg-slate-900/70 border-white/15 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          バイブ: {vibrate ? 'ON' : 'OFF'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -577,15 +658,33 @@ export function TitleOverlay({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  tabIndex={isDojoSide ? 0 : -1}
-                  onClick={onStart}
-                  className="w-full py-3.5 px-6 rounded-xl bg-[#b83227] hover:bg-[#cc3c30] active:translate-y-0.5 border border-[#e5c46c] text-[#faf2de] font-wa font-black text-lg tracking-wider flex items-center justify-center gap-2 shadow-[0_5px_0_#591712] transition-all cursor-pointer whitespace-nowrap"
-                >
-                  <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
-                  道場へ入る
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    tabIndex={isDojoSide ? 0 : -1}
+                    onClick={onStart}
+                    className="w-full py-3.5 px-6 rounded-xl bg-[#b83227] hover:bg-[#cc3c30] active:translate-y-0.5 border border-[#e5c46c] text-[#faf2de] font-wa font-black text-lg tracking-wider flex items-center justify-center gap-2 shadow-[0_5px_0_#591712] transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
+                    道場へ入る
+                  </button>
+
+                  {onStartRevenge && revengeCount > 0 ? (
+                    <button
+                      type="button"
+                      tabIndex={isDojoSide ? 0 : -1}
+                      onClick={onStartRevenge}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#2f1712] hover:bg-[#432018] border border-amber-400/70 text-amber-200 font-wa font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Flame className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                      リベンジ道場（残り {revengeCount} 品目）
+                    </button>
+                  ) : (
+                    <div className="text-center font-wa text-[11px] font-bold text-[#efe3c8]/60 py-1">
+                      リベンジ道場：苦手な品目はまだありません
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -599,6 +698,10 @@ interface PauseOverlayProps {
   isPractice?: boolean;
   dojoPromptAnim?: boolean;
   onToggleDojoPromptAnim?: () => void;
+  autoPickup?: boolean;
+  vibrate?: boolean;
+  onToggleAutoPickup?: () => void;
+  onToggleVibrate?: () => void;
   onOpenDojoGuide?: () => void;
   onOpenScroll?: () => void;
   onResume: () => void;
@@ -611,6 +714,10 @@ export function PauseOverlay({
   isPractice,
   dojoPromptAnim = true,
   onToggleDojoPromptAnim,
+  autoPickup = false,
+  vibrate = true,
+  onToggleAutoPickup,
+  onToggleVibrate,
   onOpenDojoGuide,
   onOpenScroll,
   onResume,
@@ -625,20 +732,66 @@ export function PauseOverlay({
           <Pause className="w-5 h-5 text-amber-400" aria-hidden="true" />
           一時停止
         </div>
-        {isPractice && onToggleDojoPromptAnim && (
-          <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-[#c89e4b]/40 bg-[#1a110d]/90 px-3 py-2 text-xs">
-            <span className="font-wa font-bold text-[#efe3c8]">お題演出</span>
-            <button
-              type="button"
-              onClick={onToggleDojoPromptAnim}
-              className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
-                dojoPromptAnim
-                  ? 'bg-[#b83227] border-[#e5c46c]/80 text-[#faf2de]'
-                  : 'bg-slate-800 border-white/15 text-slate-200 hover:bg-slate-700'
-              }`}
-            >
-              {dojoPromptAnim ? '中央→上（ON）' : '最初から上（OFF）'}
-            </button>
+        {(onToggleAutoPickup || onToggleVibrate || (isPractice && onToggleDojoPromptAnim)) && (
+          <div className="mb-4 space-y-2 text-left">
+            {onToggleAutoPickup && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900/75 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-100">自動取得</div>
+                  <div className="text-[10px] text-slate-400 leading-tight">
+                    近づくと拾う（黄金は選べません）
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleAutoPickup}
+                  className={`shrink-0 px-2.5 py-1 rounded font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
+                    autoPickup
+                      ? 'bg-emerald-500/25 border-emerald-400/70 text-emerald-200'
+                      : 'bg-slate-800 border-white/15 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {autoPickup ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
+            {onToggleVibrate && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900/75 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-100">バイブ機能</div>
+                  <div className="text-[10px] text-slate-400 leading-tight">
+                    対応端末のみ（iOS Safari非対応）
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleVibrate}
+                  className={`shrink-0 px-2.5 py-1 rounded font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
+                    vibrate
+                      ? 'bg-sky-500/25 border-sky-400/70 text-sky-200'
+                      : 'bg-slate-800 border-white/15 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {vibrate ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
+            {isPractice && onToggleDojoPromptAnim && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#c89e4b]/40 bg-[#1a110d]/90 px-3 py-2 text-xs">
+                <span className="font-wa font-bold text-[#efe3c8]">お題演出</span>
+                <button
+                  type="button"
+                  onClick={onToggleDojoPromptAnim}
+                  className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
+                    dojoPromptAnim
+                      ? 'bg-[#b83227] border-[#e5c46c]/80 text-[#faf2de]'
+                      : 'bg-slate-800 border-white/15 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  {dojoPromptAnim ? '中央→上（ON）' : '最初から上（OFF）'}
+                </button>
+              </div>
+            )}
           </div>
         )}
         <div className="flex flex-col gap-2.5">
@@ -696,6 +849,7 @@ interface ResultOverlayProps {
   summary: GameSummary;
   playerName?: string;
   catName?: string;
+  catPresetId?: string;
   equippedTitle?: string | null;
   onReplay: () => void;
   onTitle: () => void;
@@ -703,12 +857,17 @@ interface ResultOverlayProps {
   onOpenCodex: () => void;
   onOpenCostumes: () => void;
   onOpenDancingCat: () => void;
+  onOpenLeaderboard?: (mode: ScoreMode) => void;
+  onUpdatePlayerName?: (name: string) => void;
+  onStartRevenge?: (itemIds?: string[]) => void;
+  onOpenDojoGuide?: () => void;
 }
 
 export function ResultOverlay({
   summary,
   playerName,
   catName,
+  catPresetId = 'calico',
   equippedTitle,
   onReplay,
   onTitle,
@@ -716,30 +875,106 @@ export function ResultOverlay({
   onOpenCodex,
   onOpenCostumes,
   onOpenDancingCat,
+  onOpenLeaderboard,
+  onUpdatePlayerName,
+  onStartRevenge,
+  onOpenDojoGuide,
 }: ResultOverlayProps) {
   const [copied, setCopied] = useState(false);
   const [cardStatus, setCardStatus] = useState<'idle' | 'generating' | 'saved' | 'shared' | 'error'>('idle');
+  const [videoStatus, setVideoStatus] = useState<'idle' | 'exporting' | 'saved' | 'error'>('idle');
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [ogpStatus, setOgpStatus] = useState<'idle' | 'exporting' | 'saved' | 'error'>('idle');
+  const [exportError, setExportError] = useState('');
   const highlights = summary.highlights ?? [];
   const hasHighlights = highlights.length > 0;
+  const hasSlowMoFrames = highlights.some((h) => (h.frames?.length ?? 0) > 1);
+  const videoSupported = useMemo(() => pickSupportedVideoMimeType() !== null, []);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [hideCard, setHideCard] = useState(false);
+  const [rankName, setRankName] = useState((playerName?.trim() || catName || 'ねこ選手').slice(0, SCORE_NAME_MAX_LEN));
+  const [rankSubmitState, setRankSubmitState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [rankResultPos, setRankResultPos] = useState<number | null>(null);
+  const [rankError, setRankError] = useState('');
+  const [rankBeatPb, setRankBeatPb] = useState(false);
+  const [rankNewCostumes, setRankNewCostumes] = useState<string[]>([]);
+  const [rankNewTitles, setRankNewTitles] = useState<string[]>([]);
 
   useEffect(() => {
     setHighlightIdx(0);
     setHideCard(false);
+    setVideoStatus('idle');
+    setVideoProgress(0);
+    setOgpStatus('idle');
+    setExportError('');
+    setRankSubmitState('idle');
+    setRankResultPos(null);
+    setRankError('');
+    setRankBeatPb(false);
+    setRankNewCostumes([]);
+    setRankNewTitles([]);
   }, [summary]);
 
   useEffect(() => {
-    if (highlights.length <= 1) return;
-    const id = window.setInterval(() => {
-      setHighlightIdx((i) => (i + 1) % highlights.length);
-    }, 2800);
-    return () => window.clearInterval(id);
-  }, [highlights.length]);
+    if (playerName?.trim()) {
+      setRankName(playerName.trim().slice(0, SCORE_NAME_MAX_LEN));
+    }
+  }, [playerName]);
+
+  const canRegisterScore = !summary.isTutorial && isScoreMode(summary.mode) && summary.score > 0;
+
+  const handleSubmitRanking = async () => {
+    if (!canRegisterScore || !isScoreMode(summary.mode) || rankSubmitState === 'sending' || rankSubmitState === 'sent') return;
+    const trimmed = rankName.trim().slice(0, SCORE_NAME_MAX_LEN);
+    if (!trimmed) {
+      setRankSubmitState('error');
+      setRankError('名前を入力してください');
+      return;
+    }
+    setRankSubmitState('sending');
+    setRankError('');
+    try {
+      onUpdatePlayerName?.(trimmed);
+      const dateKey = getLocalTodayDateKey();
+      const res = await submitLeaderboardScore({
+        mode: summary.mode,
+        playerName: trimmed,
+        score: summary.score,
+        rank: summary.rank,
+        maxCombo: summary.maxCombo,
+        accuracy: summary.accuracy,
+        catPresetId,
+        dateKey,
+      });
+      const lbProg = recordLeaderboardPostProgress({
+        mode: summary.mode,
+        dateKey,
+        score: summary.score,
+        estimatedRank: res.estimatedRank,
+      });
+      const lbTitles = syncCodexFromLeaderboard();
+      setRankBeatPb(lbProg.beatSelfPb);
+      setRankNewCostumes(lbProg.newlyUnlocked.map((id) => getCostumeOption(id).label));
+      setRankNewTitles(lbTitles.map((a) => a.title));
+      setRankResultPos(res.estimatedRank);
+      setRankSubmitState('sent');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setRankSubmitState('error');
+      setRankError(
+        msg.includes('Quota exceeded')
+          ? '本日の無料登録上限に達しました'
+          : msg.includes('待ってから')
+            ? msg
+            : '登録に失敗しました。時間をおいてお試しください',
+      );
+    }
+  };
 
   const activeHighlight = hasHighlights ? highlights[highlightIdx % highlights.length] : null;
 
   const quip = useMemo(() => getResultQuip(summary), [summary]);
+  const zeroMissMsg = useMemo(() => getZeroMissMessage(summary), [summary]);
   const nextRankInfo = useMemo(
     () => getNextRankInfo(summary.score, summary.mode),
     [summary.score, summary.mode],
@@ -817,6 +1052,59 @@ export function ResultOverlay({
     }
   };
 
+  const handleExportVideo = async () => {
+    if (!hasHighlights || videoStatus === 'exporting') return;
+    setVideoStatus('exporting');
+    setVideoProgress(0);
+    setExportError('');
+    try {
+      const { blob, ext } = await exportHighlightSlowMoVideo(
+        highlights,
+        {
+          title: '分別ダンク DX',
+          score: summary.score,
+          rank: summary.rank,
+          modeLabel: MODE_CONFIGS[summary.mode].label,
+        },
+        (ratio) => setVideoProgress(Math.round(ratio * 100)),
+      );
+      downloadBlob(blob, `bunbetsu-dunk-slowmo-${summary.mode}-${summary.score}.${ext}`);
+      setVideoStatus('saved');
+      window.setTimeout(() => setVideoStatus('idle'), 2600);
+    } catch (err) {
+      setVideoStatus('error');
+      setExportError(err instanceof Error ? err.message : '動画の書き出しに失敗しました');
+      window.setTimeout(() => {
+        setVideoStatus('idle');
+        setExportError('');
+      }, 3200);
+    }
+  };
+
+  const handleExportOgp = async () => {
+    if (!activeHighlight || ogpStatus === 'exporting') return;
+    setOgpStatus('exporting');
+    setExportError('');
+    try {
+      const blob = await exportHighlightOgpPng(activeHighlight, {
+        title: '分別ダンク DX',
+        score: summary.score,
+        rank: summary.rank,
+        modeLabel: MODE_CONFIGS[summary.mode].label,
+      });
+      downloadBlob(blob, `bunbetsu-dunk-ogp-${summary.mode}-${summary.score}.png`);
+      setOgpStatus('saved');
+      window.setTimeout(() => setOgpStatus('idle'), 2400);
+    } catch (err) {
+      setOgpStatus('error');
+      setExportError(err instanceof Error ? err.message : 'OGP画像の書き出しに失敗しました');
+      window.setTimeout(() => {
+        setOgpStatus('idle');
+        setExportError('');
+      }, 3200);
+    }
+  };
+
   const rankColor =
     summary.rank === 'S+' || summary.rank === 'S'
       ? 'text-amber-300'
@@ -832,73 +1120,115 @@ export function ResultOverlay({
         hasHighlights ? 'bg-[#060f19]/58' : 'bg-[#060f19]/82'
       }`}
     >
-      {/* Background cinematic highlight reel slideshow */}
+      {/* Background slow-motion highlight video canvas */}
       {hasHighlights && (
-        <div className="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          {highlights.map((clip, i) => {
-            const isActive = i === highlightIdx % highlights.length;
-            return (
-              <img
-                key={clip.id}
-                src={clip.dataUrl}
-                alt=""
-                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
-                  isActive ? 'opacity-100' : 'opacity-0'
-                } ${isActive ? (i % 2 === 0 ? 'highlight-ken-burns-a' : 'highlight-ken-burns-b') : ''}`}
-              />
-            );
-          })}
-          <div
-            className={`absolute inset-0 transition-colors duration-300 ${
-              hideCard
-                ? 'bg-[radial-gradient(ellipse_at_50%_50%,transparent_48%,rgba(5,10,18,0.52)_100%)]'
-                : 'bg-[radial-gradient(ellipse_at_50%_50%,rgba(6,15,25,0.42)_0%,rgba(6,15,25,0.72)_100%)]'
-            }`}
-          />
-        </div>
+        <SlowMoHighlightBg
+          highlights={highlights}
+          hideCard={hideCard}
+          onActiveIndexChange={setHighlightIdx}
+        />
       )}
 
-      {/* Highlight reel caption + peek toggle */}
+      {/* Highlight reel caption + export + fullscreen peek controls */}
       {activeHighlight && (
         <div
-          className="fixed left-3 right-3 sm:left-5 sm:right-5 z-[32] flex items-center justify-between gap-2 pointer-events-none"
+          className="fixed left-3 right-3 sm:left-5 sm:right-5 z-[32] flex flex-wrap items-center justify-between gap-2 pointer-events-none"
           style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
         >
           <div
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/68 border border-white/20 backdrop-blur-sm text-xs font-bold text-white shadow-lg max-w-[70%]"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/70 border border-white/20 backdrop-blur-sm text-xs font-bold text-white shadow-lg max-w-full sm:max-w-[55%]"
           >
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: activeHighlight.color, boxShadow: `0 0 8px ${activeHighlight.color}` }}
             />
+            {hasSlowMoFrames && (
+              <span className="font-num text-[9px] px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 text-amber-200 shrink-0 leading-none">
+                SLOW
+              </span>
+            )}
             <span className="font-num text-[10px] text-amber-300 shrink-0 tabular-nums">
               {String((highlightIdx % highlights.length) + 1).padStart(2, '0')}/{String(highlights.length).padStart(2, '0')}
             </span>
             <span className="font-black truncate" style={{ color: activeHighlight.color }}>
               {activeHighlight.label}
             </span>
-            <span className="text-slate-200 truncate hidden sm:inline">
+            <span className="text-slate-200 truncate hidden md:inline">
               {activeHighlight.sub}
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setHideCard((v) => !v)}
-            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/68 hover:bg-black/88 border border-white/25 text-white text-xs font-bold cursor-pointer whitespace-nowrap shadow-lg"
-          >
-            {hideCard ? (
-              <>
-                <Eye className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                結果を表示
-              </>
-            ) : (
-              <>
-                <EyeOff className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-                ハイライト全画面
-              </>
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {videoSupported && (
+              <button
+                type="button"
+                onClick={() => void handleExportVideo()}
+                disabled={videoStatus === 'exporting'}
+                title="スローモーション動画(1280×720)を書き出し"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap shadow-lg disabled:opacity-75 transition-colors"
+              >
+                {videoStatus === 'exporting' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                ) : videoStatus === 'saved' ? (
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span className="tabular-nums">
+                  {videoStatus === 'exporting'
+                    ? `動画生成 ${videoProgress}%`
+                    : videoStatus === 'saved'
+                      ? '動画保存済'
+                      : videoStatus === 'error'
+                        ? '失敗'
+                        : 'スロモ動画'}
+                </span>
+              </button>
             )}
-          </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExportOgp()}
+              disabled={ogpStatus === 'exporting'}
+              title="表示中フレームをOGP用PNG(1200×630)で書き出し"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/25 text-white text-xs font-bold cursor-pointer whitespace-nowrap shadow-lg disabled:opacity-70 transition-colors"
+            >
+              {ogpStatus === 'exporting' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+              ) : ogpStatus === 'saved' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+              ) : (
+                <ImageIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+              )}
+              <span>{ogpStatus === 'saved' ? 'PNG保存済' : 'OGP静止画'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHideCard((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/25 text-white text-xs font-bold cursor-pointer whitespace-nowrap shadow-lg"
+            >
+              {hideCard ? (
+                <>
+                  <Eye className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  結果を表示
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+                  全画面
+                </>
+              )}
+            </button>
+          </div>
+
+          {exportError && (
+            <div className="w-full text-right text-[11px] font-bold text-rose-200">
+              <span className="inline-block px-2.5 py-1 rounded-md bg-rose-950/90 border border-rose-400/50">
+                {exportError}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -964,6 +1294,33 @@ export function ResultOverlay({
             />
           </div>
         </div>
+
+        {/* Special celebratory banner for Zero-Miss players */}
+        {zeroMissMsg && (
+          <div className="mb-3.5 rounded-xl border-2 border-amber-300/80 bg-gradient-to-r from-amber-500/20 via-emerald-500/18 to-amber-500/20 px-3.5 py-2.5 shadow-[0_0_24px_rgba(251,191,36,0.2)]">
+            <div className="flex items-center justify-center gap-1.5 text-sm sm:text-[15px] font-black text-amber-200 tracking-wide">
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>{zeroMissMsg.headline}</span>
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+            </div>
+            <div className="text-[11px] sm:text-xs font-bold text-emerald-100/95 text-center mt-1 leading-snug">
+              {zeroMissMsg.subline}
+            </div>
+          </div>
+        )}
+
+        {/* Revenge Dojo progress banner */}
+        {summary.isRevenge && (
+          <div className="mb-3.5 rounded-lg border border-amber-400/45 bg-[#2a1712]/85 px-3 py-2 flex items-center justify-between gap-2 text-xs font-wa font-bold text-amber-200">
+            <span className="inline-flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              リベンジ道場
+            </span>
+            <span className="tabular-nums text-emerald-300">
+              克服 {summary.revengeClearedCount ?? 0} / {summary.revengeInitialCount ?? 0} 品目
+            </span>
+          </div>
+        )}
 
         {/* Shareable one-liner / memeable highlight */}
         <div
@@ -1088,34 +1445,50 @@ export function ResultOverlay({
           {summary.misses.length === 0 ? (
             <div className="flex items-center gap-2 text-sm font-bold text-emerald-300 py-2">
               <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {summary.okCount > 0 ? '全問正解！見事な分別プレーでした。' : '次はゴミを拾ってダンクしよう！'}
+              {summary.okCount > 0
+                ? zeroMissMsg
+                  ? `全${summary.okCount}問ノーミス！お見事すぎる分別プレーでした。`
+                  : '全問正解！見事な分別プレーでした。'
+                : '次はゴミを拾ってダンクしよう！'}
             </div>
           ) : (
-            <ul className="divide-y divide-white/10 text-sm">
-              {summary.misses.map(({ kind, count }) => (
-                <li key={kind.id} className="py-2 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-bold text-white leading-snug">
-                      {kind.name}
-                      <span className="ml-1.5 text-xs font-normal text-slate-400">
-                        ({count}回ミス)
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-300 mt-0.5 leading-relaxed">{kind.tip}</div>
-                  </div>
-                  <span
-                    className={`shrink-0 text-xs font-black text-right leading-tight ${CATEGORY_META[kind.category].textClass}`}
-                  >
-                    正: {CATEGORY_META[kind.category].label}
-                    {kind.officialCategory.startsWith('拠点回収') && (
-                      <div className="text-[10px] font-bold text-slate-400 mt-0.5">
-                        拠点回収あり
+            <>
+              <ul className="divide-y divide-white/10 text-sm">
+                {summary.misses.map(({ kind, count }) => (
+                  <li key={kind.id} className="py-2 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-bold text-white leading-snug">
+                        {kind.name}
+                        <span className="ml-1.5 text-xs font-normal text-slate-400">
+                          ({count}回ミス)
+                        </span>
                       </div>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                      <div className="text-xs text-slate-300 mt-0.5 leading-relaxed">{kind.tip}</div>
+                    </div>
+                    <span
+                      className={`shrink-0 text-xs font-black text-right leading-tight ${CATEGORY_META[kind.category].textClass}`}
+                    >
+                      正: {CATEGORY_META[kind.category].label}
+                      {kind.officialCategory.startsWith('拠点回収') && (
+                        <div className="text-[10px] font-bold text-slate-400 mt-0.5">
+                          拠点回収あり
+                        </div>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {onStartRevenge && (
+                <button
+                  type="button"
+                  onClick={() => onStartRevenge(summary.misses.map((m) => m.kind.id))}
+                  className="mt-2.5 w-full py-2.5 px-3.5 rounded-xl bg-[#3a1a13] hover:bg-[#4f2419] border border-amber-400/65 text-amber-200 font-wa font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Flame className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                  間違えた {summary.misses.length} 品目をリベンジ道場で特訓！
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -1168,6 +1541,187 @@ export function ResultOverlay({
             <span>{copied ? 'コピー済' : 'コピー'}</span>
           </button>
         </div>
+
+        {hasHighlights && (videoSupported || activeHighlight) && (
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            {videoSupported && (
+              <button
+                type="button"
+                onClick={() => void handleExportVideo()}
+                disabled={videoStatus === 'exporting'}
+                className="py-2 px-3 rounded-xl bg-amber-400/18 hover:bg-amber-400/28 border border-amber-300/45 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65 transition-colors"
+              >
+                {videoStatus === 'exporting' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                ) : videoStatus === 'saved' ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span className="tabular-nums">
+                  {videoStatus === 'exporting'
+                    ? `動画生成 ${videoProgress}%`
+                    : videoStatus === 'saved'
+                      ? 'スロモ保存済'
+                      : 'スロモ動画保存'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleExportOgp()}
+              disabled={ogpStatus === 'exporting'}
+              className={`py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-slate-100 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65 transition-colors ${
+                videoSupported ? '' : 'col-span-2'
+              }`}
+            >
+              {ogpStatus === 'exporting' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+              ) : ogpStatus === 'saved' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+              ) : (
+                <ImageIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+              )}
+              <span>{ogpStatus === 'saved' ? 'OGP保存済' : 'OGP静止画(1200×630)'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Tutorial completion / skip transition card -> Shoji Dojo guide */}
+        {summary.isTutorial && (
+          <div className="mb-3 rounded-xl border border-[#e5c46c]/70 bg-[#2a1b14]/92 p-3.5 space-y-2">
+            <div className="flex items-start gap-2">
+              <ScrollText className="w-4 h-4 text-[#f3d98b] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="font-wa text-xs sm:text-sm font-black text-[#f3d98b]">
+                  {summary.misses.length > 0
+                    ? `間違えた ${summary.misses.length} 品目は道場で復習しよう！`
+                    : '次は「分別障子道場」を見てみよう！'}
+                </div>
+                <div className="text-[11px] font-bold text-[#efe3c8]/85 leading-snug mt-0.5">
+                  時間無制限・4択でじっくり解説が見られます。設定（自動取得・バイブ・BGM）も一時停止やモード選択からいつでも変更できます。
+                </div>
+              </div>
+            </div>
+            <div className="text-[10px] font-bold text-slate-400">
+              ※チュートリアル試合はランキング・ベスト記録の対象外です
+            </div>
+            {onOpenDojoGuide && (
+              <button
+                type="button"
+                onClick={onOpenDojoGuide}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#b83227] hover:bg-[#cc3c30] border border-[#e5c46c]/80 text-[#faf2de] font-wa font-black text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap"
+              >
+                障子道場の案内へ進む →
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Online Leaderboard submission & viewer (match & daily modes, excluding tutorial) */}
+        {!summary.isTutorial && isScoreMode(summary.mode) && (
+          <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-500/8 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-200">
+                <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                {summary.mode === 'daily' ? '今日のデイリーランキング' : `${MODE_CONFIGS[summary.mode].label}ランキング`}
+              </span>
+              {onOpenLeaderboard && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLeaderboard(summary.mode as ScoreMode)}
+                  className="text-[11px] font-bold text-sky-300 hover:text-sky-200 underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                >
+                  Top 10を見る
+                </button>
+              )}
+            </div>
+            {summary.score > 0 && (
+              rankSubmitState === 'sent' && rankResultPos !== null ? (
+                <div className="space-y-2 py-0.5">
+                  <div className="text-xs font-bold text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                      ランキング登録完了！（現在 {rankResultPos}位）
+                    </span>
+                    {rankBeatPb && (
+                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-400/20 border border-emerald-300/40 text-emerald-200">
+                        自己ベスト更新！
+                      </span>
+                    )}
+                  </div>
+                  {rankNewCostumes.length > 0 && (
+                    <div className="rounded-lg border border-amber-300/60 bg-amber-400/15 px-2.5 py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black text-amber-300">
+                          ランキングいしょう開放！
+                        </div>
+                        <div className="text-xs font-black text-white truncate">
+                          {rankNewCostumes.join(' · ')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onOpenCostumes}
+                        className="shrink-0 py-1 px-2.5 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer whitespace-nowrap"
+                      >
+                        着替える
+                      </button>
+                    </div>
+                  )}
+                  {rankNewTitles.length > 0 && (
+                    <div className="rounded-lg border border-[#e5c46c]/70 bg-[#2a1b14]/90 px-2.5 py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-wa text-[10px] font-bold text-[#f3d98b]">
+                          新しい称号を開放！
+                        </div>
+                        <div className="font-wa text-xs font-extrabold text-[#faf2de] truncate">
+                          {rankNewTitles.join(' · ')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onOpenCodex}
+                        className="shrink-0 py-1 px-2.5 rounded-[3px] bg-[#b83227] hover:bg-[#cc3c30] border border-[#e5c46c]/80 text-[#faf2de] font-wa text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        皆伝帳へ
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={SCORE_NAME_MAX_LEN}
+                    value={rankName}
+                    onChange={(e) => {
+                      setRankName(e.target.value);
+                      if (rankSubmitState === 'error') {
+                        setRankSubmitState('idle');
+                        setRankError('');
+                      }
+                    }}
+                    placeholder="登録名"
+                    aria-label="ランキング登録名"
+                    className="min-w-0 flex-1 rounded-lg bg-slate-900/90 border border-white/15 px-2.5 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    disabled={rankSubmitState === 'sending' || !rankName.trim()}
+                    onClick={() => void handleSubmitRanking()}
+                    className="shrink-0 py-1.5 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    {rankSubmitState === 'sending' ? '登録中...' : '登録する'}
+                  </button>
+                </div>
+              )
+            )}
+            {rankSubmitState === 'error' && rankError && (
+              <div className="text-[11px] font-bold text-rose-300">{rankError}</div>
+            )}
+          </div>
+        )}
 
         <div className="flex gap-2.5">
           <button

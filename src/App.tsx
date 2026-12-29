@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, HelpCircle, Hexagon, Music, Package, Pause, Recycle, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Flame, HelpCircle, Hexagon, Music, Package, Pause, Recycle, Sparkles, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
 import { AssetReviewPage } from './components/AssetReviewPage';
 import { CatEditorModal, CatEditorTab } from './components/CatEditorModal';
 import { DailyMissionModal } from './components/DailyMissionModal';
 import { DancingCatModal } from './components/DancingCatModal';
 import { DojoCodexModal } from './components/DojoCodexModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import { COMMUNITY_LINKS, OnboardingModal } from './components/OnboardingModal';
 import { PauseOverlay, ResultOverlay, TitleOverlay, type TitleView } from './components/Overlays';
 import { PracticeQuizOverlay } from './components/PracticeQuizOverlay';
@@ -14,6 +15,7 @@ import { ScreenFxLayer } from './components/ScreenFxLayer';
 import { SenNekoScrollModal } from './components/SenNekoScrollModal';
 import { ShibuyaDictModal } from './components/ShibuyaDictModal';
 import { DOJO_SPOTLIGHT_STEPS, SpotlightTour } from './components/SpotlightTour';
+import { TutorialMatchHud } from './components/TutorialMatchHud';
 import {
   type AchievementDef,
   CODEX_UNLOCK_EVENT,
@@ -28,7 +30,9 @@ import {
 } from './game/catConfig';
 import { getDailyOverview } from './game/daily';
 import { TrashDunkEngine } from './game/engine';
+import type { ScoreMode } from './game/leaderboardDb';
 import { WA_DOOR_COLORS } from './game/practiceCorridor';
+import { getRevengeCount } from './game/revenge';
 import { readStorageFlag, readStorageString, STORAGE_KEYS, writeStorageFlag, writeStorageString } from './game/storage';
 import { CATEGORY_META, type GameMode, type HudSnapshot, type TrashCategory } from './game/types';
 
@@ -51,12 +55,15 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const [dictOpen, setDictOpen] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [leaderboardMode, setLeaderboardMode] = useState<ScoreMode>('daily');
   const [reportOpen, setReportOpen] = useState(false);
   const [reportPresetItem, setReportPresetItem] = useState('');
   const [titleView, setTitleView] = useState<TitleView>('home');
   const [dancingCatOpen, setDancingCatOpen] = useState(false);
   const [codexSummary, setCodexSummary] = useState(() => getCodexSummary());
   const [dailyOverview, setDailyOverview] = useState(() => getDailyOverview());
+  const [revengeCount, setRevengeCount] = useState(() => getRevengeCount());
   const [unlockToast, setUnlockToast] = useState<{ titles: string[]; seal: string } | null>(null);
   const [catEditorOpen, setCatEditorOpen] = useState(false);
   const [catEditorTab, setCatEditorTab] = useState<CatEditorTab>('preset');
@@ -119,6 +126,11 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     setReportOpen(true);
   }, []);
 
+  const openLeaderboard = useCallback((targetMode: ScoreMode = 'daily') => {
+    setLeaderboardMode(targetMode);
+    setLeaderboardOpen(true);
+  }, []);
+
   const handlePreviewCameraChange = useCallback((wide: boolean, hidden: boolean) => {
     engineRef.current?.setPreviewCamera(wide, hidden);
   }, []);
@@ -167,6 +179,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   useEffect(() => {
     if (hudPhase === 'title' || hudPhase === 'finished') {
       setDailyOverview(getDailyOverview());
+      setRevengeCount(getRevengeCount());
     }
     if (hudPhase === 'title') {
       setTitleView('home');
@@ -263,6 +276,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     dictOpen ||
     codexOpen ||
     dailyOpen ||
+    leaderboardOpen ||
     reportOpen ||
     catEditorOpen ||
     dancingCatOpen ||
@@ -298,12 +312,17 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   }, [hudPhase, titleView, anyModalOpen]);
 
   useEffect(() => {
-    if (!dictOpen && !codexOpen && !dailyOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
+    if (!dictOpen && !codexOpen && !dailyOpen && !leaderboardOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.defaultPrevented) return;
       if (reportOpen) {
         e.preventDefault();
         setReportOpen(false);
+        return;
+      }
+      if (leaderboardOpen) {
+        e.preventDefault();
+        setLeaderboardOpen(false);
         return;
       }
       if (dancingCatOpen) {
@@ -328,7 +347,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     };
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
-  }, [dictOpen, codexOpen, dailyOpen, reportOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
+  }, [dictOpen, codexOpen, dailyOpen, leaderboardOpen, reportOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hud || hud.phase !== 'playing' || dojoScrollOpen || practiceTourOpen) return;
@@ -906,7 +925,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
                           <span className={CATEGORY_META[hud.held.category].textClass}>
                             {CATEGORY_META[hud.held.category].label}
                             {hud.hoopCount === 2
-                              ? hud.held.category === 'burn'
+                              ? hud.goals[0]?.category === hud.held.category
                                 ? '(左)'
                                 : '(右)'
                               : ''}
@@ -950,7 +969,9 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
                   className="font-wa text-[10px] font-bold text-[#efe3c8]/85 tracking-wider leading-tight mt-0.5 whitespace-nowrap"
                   style={{ textShadow: '0 1px 4px #000' }}
                 >
-                  障子道場 · 正解 {hud.practiceCorrect}/{hud.practiceAnswered}
+                  {hud.revengeActive
+                    ? `リベンジ道場 · 残り ${hud.revengeRemaining ?? 0}`
+                    : `障子道場 · 正解 ${hud.practiceCorrect}/${hud.practiceAnswered}`}
                 </div>
               </div>
             ) : (
@@ -1045,6 +1066,15 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         >
           <button
             type="button"
+            onClick={() => openLeaderboard(hud.mode === 'daily' ? 'daily' : 'daily')}
+            aria-label="ランキング"
+            title="ランキング Top 10"
+            className="w-10 h-10 rounded-lg bg-[#08131f]/88 border border-amber-400/35 hover:bg-slate-800 text-amber-300 flex items-center justify-center cursor-pointer"
+          >
+            <Trophy className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             onClick={() => engineRef.current?.toggleBgm()}
             aria-label={hud.bgmMuted ? 'BGMをオンにする' : 'BGMをオフにする'}
             title={hud.bgmMuted ? 'BGM OFF' : 'BGM ON'}
@@ -1068,6 +1098,14 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       {/* Bottom controls during gameplay (hidden while inside Practice 4-panel quiz room) */}
       {isPlaying && hud && !inPracticeQuiz && (
         <>
+          {hud.tutorialActive && hud.tutorialSteps && (
+            <TutorialMatchHud
+              steps={hud.tutorialSteps}
+              autoPickup={hud.autoPickup}
+              onSkipToDojo={() => engineRef.current?.finishTutorialEarly()}
+            />
+          )}
+
           {/* Compact unobtrusive keyboard hint strip */}
           <div
             className="hidden sm:block fixed left-5 z-10 pointer-events-none text-xs font-bold text-slate-200/80 transition-opacity duration-500"
@@ -1090,6 +1128,13 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
                 className="px-2.5 py-0.5 rounded-md bg-[#07131f]/90 border border-amber-300/60 text-[11px] font-black text-amber-200 whitespace-nowrap shadow-md"
               >
                 ↑ 奥のゴールへ近づくとダンク可能！
+              </div>
+            )}
+            {hud.autoPickup && !hud.held && !hud.dunking && (
+              <div
+                className="px-2 py-0.5 rounded-md bg-[#07131f]/85 border border-emerald-400/50 text-[10px] font-bold text-emerald-200 whitespace-nowrap shadow-sm"
+              >
+                自動取得 ON
               </div>
             )}
             <div className="w-28 h-2 rounded-full bg-black/60 border border-white/40 overflow-hidden">
@@ -1213,6 +1258,16 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
             setCatEditorOpen(false);
             engineRef.current?.startGame(hud.mode);
           }}
+          revengeCount={revengeCount}
+          autoPickup={hud.autoPickup}
+          vibrate={hud.vibrate}
+          onToggleAutoPickup={() => engineRef.current?.toggleAutoPickup()}
+          onToggleVibrate={() => engineRef.current?.toggleVibrate()}
+          onStartRevenge={() => {
+            engineRef.current?.setPreviewMode(false);
+            setCatEditorOpen(false);
+            engineRef.current?.startRevengeDojo();
+          }}
           onOpenDict={() => setDictOpen(true)}
           onOpenCodex={() => {
             refreshCodexSummary();
@@ -1267,12 +1322,13 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
 
       {hud?.phase === 'title' && onboardingMode === 'tour' && (
         <SpotlightTour
+          startLabel="45秒お試し試合へ"
           onOpenProfile={() => setOnboardingMode('profile')}
           onFinish={(startImmediately) => {
             writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
             setOnboardingMode('closed');
             if (startImmediately) {
-              engineRef.current?.startGame(hud.mode);
+              engineRef.current?.startTutorialMatch();
             }
           }}
         />
@@ -1303,6 +1359,10 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
           isPractice={hud.mode === 'practice'}
           dojoPromptAnim={dojoPromptAnim}
           onToggleDojoPromptAnim={toggleDojoPromptAnim}
+          autoPickup={hud.autoPickup}
+          vibrate={hud.vibrate}
+          onToggleAutoPickup={() => engineRef.current?.toggleAutoPickup()}
+          onToggleVibrate={() => engineRef.current?.toggleVibrate()}
           onOpenDojoGuide={() => {
             engineRef.current?.setPaused(false);
             setPracticeTourOpen(true);
@@ -1314,7 +1374,13 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
           }}
           onResume={() => engineRef.current?.setPaused(false)}
           onFinish={() => engineRef.current?.finishPractice()}
-          onRestart={() => engineRef.current?.startGame(hud.mode)}
+          onRestart={() => {
+            if (hud.tutorialActive) {
+              engineRef.current?.startTutorialMatch();
+            } else {
+              engineRef.current?.startGame(hud.mode);
+            }
+          }}
           onTitle={() => engineRef.current?.returnToTitle()}
         />
       )}
@@ -1344,8 +1410,15 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
           summary={hud.summary}
           playerName={playerName}
           catName={getCatDisplayName(catConfig)}
+          catPresetId={catConfig.presetId ?? undefined}
           equippedTitle={codexSummary.equippedTitle}
-          onReplay={() => engineRef.current?.startGame(hud.mode)}
+          onReplay={() => {
+            if (hud.summary?.isTutorial) {
+              engineRef.current?.startTutorialMatch();
+            } else {
+              engineRef.current?.startGame(hud.mode);
+            }
+          }}
           onTitle={() => engineRef.current?.returnToTitle()}
           onOpenDict={() => setDictOpen(true)}
           onOpenCodex={() => {
@@ -1360,6 +1433,23 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
             engineRef.current?.setPreviewMode(true);
           }}
           onOpenDancingCat={() => setDancingCatOpen(true)}
+          onOpenLeaderboard={openLeaderboard}
+          onUpdatePlayerName={(name) => {
+            const trimmed = name.slice(0, 16);
+            setPlayerName(trimmed);
+            writeStorageString(STORAGE_KEYS.playerName, trimmed);
+          }}
+          onStartRevenge={(itemIds) => {
+            engineRef.current?.setPreviewMode(false);
+            setCatEditorOpen(false);
+            engineRef.current?.startRevengeDojo(itemIds);
+          }}
+          onOpenDojoGuide={() => {
+            engineRef.current?.setPreviewMode(false);
+            setCatEditorOpen(false);
+            engineRef.current?.startGame('practice');
+            setPracticeTourOpen(true);
+          }}
         />
       )}
 
@@ -1387,6 +1477,13 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         <DailyMissionModal
           daily={dailyOverview}
           onClose={() => setDailyOpen(false)}
+        />
+      )}
+
+      {leaderboardOpen && (
+        <LeaderboardModal
+          initialMode={leaderboardMode}
+          onClose={() => setLeaderboardOpen(false)}
         />
       )}
 

@@ -14,6 +14,9 @@ export type CatCostumeId =
   | 'eco'
   | 'goldking'
   | 'fugou'
+  | 'cheerer'
+  | 'medalist'
+  | 'postman'
   | 'sennin';
 export type CatChonk = 'slim' | 'normal' | 'chonky';
 
@@ -26,6 +29,12 @@ export interface PlayerProgress {
   bestScore: number;
   gamesPlayed: number;
   catWatchSec: number;
+  lbPosts: number;
+  lbModesPosted: string[];
+  lbDailyDates: string[];
+  lbBestByMode: Record<string, number>;
+  lbSelfPbCount: number;
+  lbTop10Count: number;
 }
 
 export interface CatCostumeOption {
@@ -299,6 +308,30 @@ export const CAT_COSTUMES: CatCostumeOption[] = [
     swatch: '#facc15',
   },
   {
+    id: 'cheerer',
+    label: '応援団',
+    sub: '必勝ハチマキ＆たすき＆応援旗',
+    conditionLabel: 'ランキングに1回登録',
+    flavor: '結果はどうあれ、エントリーした瞬間から主役だニャ！',
+    swatch: '#e11d48',
+  },
+  {
+    id: 'medalist',
+    label: 'メダリスト',
+    sub: '金メダル＆トリコロールリボン＆月桂冠',
+    conditionLabel: 'Top 10入り / 全4部門登録',
+    flavor: '首から下げた重みが、ゴミと戦った誇りの証',
+    swatch: '#eab308',
+  },
+  {
+    id: 'postman',
+    label: '新聞配達',
+    sub: '配達帽＆革カバン＆朝刊ロール',
+    conditionLabel: 'デイリーで3日分登録',
+    flavor: '雨の日も風の日も、毎朝欠かさず分別をお届け',
+    swatch: '#0284c7',
+  },
+  {
     id: 'sennin',
     label: '仙人',
     sub: '白眉＆ひげ＆羽織＆巻物',
@@ -448,11 +481,31 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   bestScore: 0,
   gamesPlayed: 0,
   catWatchSec: 0,
+  lbPosts: 0,
+  lbModesPosted: [],
+  lbDailyDates: [],
+  lbBestByMode: {},
+  lbSelfPbCount: 0,
+  lbTop10Count: 0,
 };
 
 export function loadPlayerProgress(): PlayerProgress {
-  const p = readStorageJson<PlayerProgress>(STORAGE_KEYS.progress);
-  if (!p) return { ...DEFAULT_PROGRESS };
+  const p = readStorageJson<Partial<PlayerProgress>>(STORAGE_KEYS.progress);
+  if (!p) {
+    return {
+      ...DEFAULT_PROGRESS,
+      lbModesPosted: [],
+      lbDailyDates: [],
+      lbBestByMode: {},
+    };
+  }
+  const bestByMode: Record<string, number> = {};
+  if (p.lbBestByMode && typeof p.lbBestByMode === 'object') {
+    for (const [k, v] of Object.entries(p.lbBestByMode)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 0) bestByMode[k] = Math.round(n);
+    }
+  }
   return {
     totalBurnOk: Math.max(0, Number(p.totalBurnOk) || 0),
     totalResOk: Math.max(0, Number(p.totalResOk) || 0),
@@ -462,6 +515,16 @@ export function loadPlayerProgress(): PlayerProgress {
     bestScore: Math.max(0, Number(p.bestScore) || 0),
     gamesPlayed: Math.max(0, Number(p.gamesPlayed) || 0),
     catWatchSec: Math.max(0, Number(p.catWatchSec) || 0),
+    lbPosts: Math.max(0, Number(p.lbPosts) || 0),
+    lbModesPosted: Array.isArray(p.lbModesPosted)
+      ? Array.from(new Set(p.lbModesPosted.filter((x): x is string => typeof x === 'string')))
+      : [],
+    lbDailyDates: Array.isArray(p.lbDailyDates)
+      ? Array.from(new Set(p.lbDailyDates.filter((x): x is string => typeof x === 'string')))
+      : [],
+    lbBestByMode: bestByMode,
+    lbSelfPbCount: Math.max(0, Number(p.lbSelfPbCount) || 0),
+    lbTop10Count: Math.max(0, Number(p.lbTop10Count) || 0),
   };
 }
 
@@ -486,6 +549,12 @@ export function isCostumeUnlocked(id: CatCostumeId, p: PlayerProgress): boolean 
       return p.totalGoldOk >= 5 || p.bestScore >= 2500;
     case 'fugou':
       return p.catWatchSec >= 120;
+    case 'cheerer':
+      return p.lbPosts >= 1;
+    case 'medalist':
+      return p.lbTop10Count >= 1 || p.lbModesPosted.length >= 4;
+    case 'postman':
+      return p.lbDailyDates.length >= 3;
     case 'sennin':
       return true;
   }
@@ -519,6 +588,26 @@ export function getCostumeProgress(
         target: 120,
         label: `眺めた時間 ${Math.min(120, p.catWatchSec)}/120秒`,
       };
+    case 'cheerer':
+      return {
+        current: Math.min(1, p.lbPosts),
+        target: 1,
+        label: p.lbPosts >= 1 ? 'ランキング登録達成' : 'ランキング登録 0/1',
+      };
+    case 'medalist':
+      return p.lbTop10Count >= 1
+        ? { current: 4, target: 4, label: 'Top 10入り達成' }
+        : {
+            current: Math.min(4, p.lbModesPosted.length),
+            target: 4,
+            label: `登録部門 ${Math.min(4, p.lbModesPosted.length)}/4`,
+          };
+    case 'postman':
+      return {
+        current: Math.min(3, p.lbDailyDates.length),
+        target: 3,
+        label: `デイリー登録 ${Math.min(3, p.lbDailyDates.length)}/3日`,
+      };
     case 'sennin':
       return { current: 1, target: 1, label: '道場専用' };
   }
@@ -537,6 +626,7 @@ export function recordMatchProgress(match: {
   const nonburnOk = match.nonburnOk ?? 0;
   const otherOk = match.otherOk ?? 0;
   const next: PlayerProgress = {
+    ...prev,
     totalBurnOk: prev.totalBurnOk + match.burnOk,
     totalResOk: prev.totalResOk + match.resOk,
     totalDunks: prev.totalDunks + match.burnOk + match.resOk + nonburnOk + otherOk,
@@ -544,7 +634,6 @@ export function recordMatchProgress(match: {
     maxCombo: Math.max(prev.maxCombo, match.maxCombo),
     bestScore: Math.max(prev.bestScore, match.score),
     gamesPlayed: prev.gamesPlayed + 1,
-    catWatchSec: prev.catWatchSec,
   };
   const newlyUnlocked = CAT_COSTUMES.filter(
     (c) => !isCostumeUnlocked(c.id, prev) && isCostumeUnlocked(c.id, next),
@@ -567,6 +656,49 @@ export function recordCatWatchSeconds(addSec: number): {
   ).map((c) => c.id);
   savePlayerProgress(next);
   return { progress: next, newlyUnlocked };
+}
+
+export function recordLeaderboardPostProgress(entry: {
+  mode: string;
+  dateKey: string;
+  score: number;
+  estimatedRank: number;
+}): {
+  progress: PlayerProgress;
+  newlyUnlocked: CatCostumeId[];
+  beatSelfPb: boolean;
+} {
+  const prev = loadPlayerProgress();
+  const prevBest = prev.lbBestByMode[entry.mode];
+  const beatSelfPb = prevBest !== undefined && entry.score > prevBest;
+  const nextModes = prev.lbModesPosted.includes(entry.mode)
+    ? prev.lbModesPosted
+    : [...prev.lbModesPosted, entry.mode];
+  const nextDailyDates =
+    entry.mode === 'daily' && !prev.lbDailyDates.includes(entry.dateKey)
+      ? [...prev.lbDailyDates, entry.dateKey]
+      : prev.lbDailyDates;
+  const nextBestByMode: Record<string, number> = {
+    ...prev.lbBestByMode,
+    [entry.mode]: Math.max(prevBest ?? 0, Math.round(entry.score)),
+  };
+  const isTop10 = entry.estimatedRank >= 1 && entry.estimatedRank <= 10;
+
+  const next: PlayerProgress = {
+    ...prev,
+    lbPosts: prev.lbPosts + 1,
+    lbModesPosted: nextModes,
+    lbDailyDates: nextDailyDates,
+    lbBestByMode: nextBestByMode,
+    lbSelfPbCount: prev.lbSelfPbCount + (beatSelfPb ? 1 : 0),
+    lbTop10Count: prev.lbTop10Count + (isTop10 ? 1 : 0),
+  };
+
+  const newlyUnlocked = CAT_COSTUMES.filter(
+    (c) => !isCostumeUnlocked(c.id, prev) && isCostumeUnlocked(c.id, next),
+  ).map((c) => c.id);
+  savePlayerProgress(next);
+  return { progress: next, newlyUnlocked, beatSelfPb };
 }
 
 export function getCostumeOption(id: CatCostumeId): CatCostumeOption {

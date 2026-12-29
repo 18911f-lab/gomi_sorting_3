@@ -7,12 +7,69 @@ export interface ShareCardOptions {
   equippedTitle?: string | null;
 }
 
+export function getZeroMissMessage(summary: GameSummary): {
+  headline: string;
+  subline: string;
+} | null {
+  if (summary.missCount > 0 || summary.okCount <= 0) return null;
+  if (summary.isRevenge) {
+    return {
+      headline: '苦手完全克服 · ゼロミス制覇！',
+      subline: 'リベンジ道場で迷いなし。もう怖がる品目はゼロだニャ！',
+    };
+  }
+  if (summary.mode === 'practice') {
+    if (summary.okCount >= 10) {
+      return {
+        headline: '道場皆伝 · 無傷の十連破！',
+        subline: '一問の曇りもない障子破り。仙ネコも感涙の仕上がりです。',
+      };
+    }
+    if (summary.okCount >= 5) {
+      return {
+        headline: 'ノーミス突破達成！',
+        subline: '迷いを斬って全問正解。このまま本番コートでも大暴れしよう！',
+      };
+    }
+    return {
+      headline: 'ミスゼロ完走！',
+      subline: '落ち着いた判断で完璧なスタート。次は連破数を伸ばそう！',
+    };
+  }
+  if (summary.okCount >= 12) {
+    return {
+      headline: 'PERFECT 0 MISS · 神分別！',
+      subline: `${summary.okCount}問すべて一発正解！渋谷区清掃課からスカウトが届くレベルです。`,
+    };
+  }
+  if (summary.okCount >= 8) {
+    return {
+      headline: 'ノーミス完全制覇！',
+      subline: `${summary.okCount}連続の完璧ダンク！観客席がスタンディングオベーション中。`,
+    };
+  }
+  if (summary.okCount >= 5) {
+    return {
+      headline: 'ゼロミス完走！',
+      subline: '一投たりとも外さない精密さ。次はスピードを上げてもっと高得点へ！',
+    };
+  }
+  return {
+    headline: 'ノーミス達成！',
+    subline: '正確さはバッチリ！この調子でたくさんダンクを決めよう！',
+  };
+}
+
 export function getResultQuip(summary: GameSummary): string {
   const topMiss = summary.misses[0]?.kind;
+  if (summary.isRevenge && summary.missCount === 0 && summary.okCount > 0) {
+    return '苦手を完全克服！もう怖いゴミはないニャ。';
+  }
   if (summary.mode === 'practice') {
     if (summary.okCount === 0) return 'まずは障子を1枚、思いきり破ってみよう！';
     if (summary.missCount === 0 && summary.okCount >= 10) return '障子道場の伝説、ここに誕生。';
     if (summary.missCount === 0 && summary.okCount >= 5) return '全問突破！渋谷区の分別マスター候補。';
+    if (summary.missCount === 0 && summary.okCount >= 1) return 'ミスゼロ稽古！この感覚を本番へ。';
     if (topMiss && summary.missCount >= 2) {
       return `「${topMiss.name}」の罠にやられました…！`;
     }
@@ -23,11 +80,17 @@ export function getResultQuip(summary: GameSummary): string {
   if (summary.okCount === 0) {
     return '猫選手、体育館の探索だけで試合終了…！';
   }
+  if (summary.missCount === 0 && summary.okCount >= 12) {
+    return '12問以上オール正解！神の分別眼を持つ伝説の猫。';
+  }
   if (summary.missCount === 0 && summary.okCount >= 8) {
     return '渋谷区清掃課からスカウト来るレベルの完璧分別！';
   }
   if (summary.missCount === 0 && summary.okCount >= 5) {
     return 'ノーミス完走！全市民が拍手する分別さばき。';
+  }
+  if (summary.missCount === 0 && summary.okCount >= 1) {
+    return 'ゼロミス達成！正確無比な猫の分別ショット。';
   }
   if (summary.rank === 'S+') {
     return '伝説級ダンク連発！もう分別界のMVP。';
@@ -71,12 +134,14 @@ export function buildShareText(
   summary: GameSummary,
   options: ShareCardOptions = {},
 ): string {
-  const modeLabel = MODE_CONFIGS[summary.mode].label;
+  const modeLabel = summary.isRevenge ? 'リベンジ道場' : MODE_CONFIGS[summary.mode].label;
   const isDojo = summary.mode === 'practice';
   const titleTag = isDojo ? '分別障子道場' : '分別ダンク DX';
   const displayName = options.playerName?.trim() || options.catName?.trim();
+  const isZeroMiss = summary.missCount === 0 && summary.okCount > 0;
   const headerParts = [
     `【${titleTag}】${modeLabel}`,
+    isZeroMiss ? '👑0 MISS!' : '',
     summary.isNewRecord ? '✨NEW RECORD!' : '',
   ].filter(Boolean);
 

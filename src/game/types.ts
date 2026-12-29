@@ -46,7 +46,7 @@ export const CATEGORY_META: Record<TrashCategory, CategoryMeta> = {
   },
 };
 
-export type GameMode = 'standard' | 'hard' | 'blitz' | 'practice';
+export type GameMode = 'standard' | 'hard' | 'blitz' | 'daily' | 'practice';
 
 export type GamePhase = 'title' | 'playing' | 'paused' | 'finished';
 
@@ -100,6 +100,18 @@ export const MODE_CONFIGS: Record<GameMode, ModeConfig> = {
     hoopCount: 2,
     scoreMult: 1.0,
   },
+  daily: {
+    id: 'daily',
+    label: 'デイリー',
+    sublabel: '日替わり2種ゴール · 75秒 · 得点×1.2',
+    duration: 75,
+    movingHoopsAt: 25,
+    missPenaltySec: 5,
+    spawnCount: 13,
+    goldChance: 0.2,
+    hoopCount: 2,
+    scoreMult: 1.2,
+  },
   practice: {
     id: 'practice',
     label: '練習(4択)',
@@ -135,6 +147,8 @@ export interface MissEntry {
 export interface HighlightClip {
   id: number;
   dataUrl: string;
+  frames?: string[];
+  frameIntervalMs?: number;
   label: string;
   sub: string;
   color: string;
@@ -144,6 +158,7 @@ export interface HighlightClip {
 export interface GameSummary {
   mode: GameMode;
   hoopCount: 2 | 4;
+  activeCategories?: TrashCategory[];
   scoreMult: number;
   score: number;
   bestScore: number;
@@ -165,6 +180,10 @@ export interface GameSummary {
     totalCount: number;
     newlyCompletedLabels: string[];
   };
+  isRevenge?: boolean;
+  revengeClearedCount?: number;
+  revengeInitialCount?: number;
+  isTutorial?: boolean;
 }
 
 export interface NextRankInfo {
@@ -174,7 +193,7 @@ export interface NextRankInfo {
 }
 
 function getRankThresholds(mode: GameMode): Array<{ rank: GameSummary['rank']; min: number }> {
-  const scale = mode === 'blitz' ? 0.85 : mode === 'practice' ? 0.7 : 1;
+  const scale = mode === 'blitz' ? 0.85 : mode === 'daily' ? 0.95 : mode === 'practice' ? 0.7 : 1;
   return [
     { rank: 'C', min: 0 },
     { rank: 'B', min: Math.round(900 * scale) },
@@ -246,6 +265,7 @@ export interface HudSnapshot {
   phase: GamePhase;
   mode: GameMode;
   hoopCount: 2 | 4;
+  activeCategories?: TrashCategory[];
   scoreMult: number;
   score: number;
   bestScore: number;
@@ -260,6 +280,8 @@ export interface HudSnapshot {
   movingHoops: boolean;
   muted: boolean;
   bgmMuted: boolean;
+  autoPickup: boolean;
+  vibrate: boolean;
   hasMoved: boolean;
   lastCallout: { id: number; text: string; color: string } | null;
   held: {
@@ -314,6 +336,18 @@ export interface HudSnapshot {
   practiceCorrect: number;
   practiceRoom: number;
   practiceMeasureProgress: number;
+  revengeActive?: boolean;
+  revengeRemaining?: number;
+  revengeCleared?: number;
+  tutorialActive?: boolean;
+  tutorialSteps?: {
+    moved: boolean;
+    dashed: boolean;
+    picked: boolean;
+    dunked: boolean;
+    fevered: boolean;
+    feverThreshold: number;
+  };
   practiceDoorRect: {
     left: number;
     top: number;

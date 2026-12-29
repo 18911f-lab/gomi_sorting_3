@@ -73,6 +73,7 @@ interface SpotlightTourProps {
   theme?: 'arena' | 'dojo';
   ariaLabel?: string;
   finishLabel?: string;
+  startLabel?: string;
   showStartButton?: boolean;
   onOpenProfile?: () => void;
   onFinish: (startImmediately: boolean) => void;
@@ -87,6 +88,7 @@ export function SpotlightTour({
   theme = 'arena',
   ariaLabel = '操作ガイド',
   finishLabel = '完了',
+  startLabel = '試合スタート',
   showStartButton = true,
   onOpenProfile,
   onFinish,
@@ -329,7 +331,7 @@ export function SpotlightTour({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    <span>試合スタート</span>
+                    <span>{startLabel}</span>
                   </button>
                 </>
               ) : (

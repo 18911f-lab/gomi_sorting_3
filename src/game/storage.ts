@@ -19,6 +19,9 @@ export const STORAGE_KEYS = {
   daily: 'trashdunk.daily_v1',
   reports: 'trashdunk.reports_v1',
   reportRateLimit: 'trashdunk.reportRateLimit_v1',
+  revengeMissed: 'trashdunk.revengeMissed_v1',
+  autoPickup: 'trashdunk.autoPickup',
+  vibrate: 'trashdunk.vibrate',
   bestScoreLegacy: 'dunkBest',
   bestScoreByMode: (mode: GameMode) => `dunkBest_${mode}`,
 } as const;
@@ -97,6 +100,9 @@ export function clearGameStorage(): void {
       STORAGE_KEYS.assetReview,
       STORAGE_KEYS.daily,
       STORAGE_KEYS.reports,
+      STORAGE_KEYS.revengeMissed,
+      STORAGE_KEYS.autoPickup,
+      STORAGE_KEYS.vibrate,
       STORAGE_KEYS.bestScoreLegacy,
     ];
     for (const key of staticKeys) {

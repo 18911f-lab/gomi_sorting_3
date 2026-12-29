@@ -1287,6 +1287,241 @@ function buildCostume(
     tie.rotation.z = Math.PI * 0.5;
     scrollG.add(tie);
     g.add(scrollG);
+  } else if (costume === 'cheerer') {
+    // 応援団: crimson hachimaki headband + fluttering ribbons + diagonal white/red tasuki sash + cheer flag on back
+    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.48 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.22,
+      metalness: 0.85,
+      roughness: 0.22,
+    });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 });
+
+    // Hachimaki headband around forehead with crisp white center patch
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.57, 0.068, 10, 28),
+      crimsonMat,
+    );
+    band.position.set(0, 0.84, 0.42);
+    band.rotation.x = Math.PI * 0.45;
+    band.castShadow = castShadow;
+    g.add(band);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), whiteMat);
+    knot.position.set(0, 0.87, -0.14);
+    g.add(knot);
+    for (const sx of [-1, 1] as const) {
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.032, 0.52), crimsonMat);
+      ribbon.position.set(sx * 0.16, 0.86, -0.4);
+      ribbon.rotation.y = sx * 0.28;
+      ribbon.rotation.x = 0.22;
+      g.add(ribbon);
+    }
+    const patchTex = createBadgeTexture('闘', '#ffffff', '#e11d48');
+    extraTextures.push(patchTex);
+    const patch = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.24, 0.24),
+      new THREE.MeshBasicMaterial({ map: patchTex, side: THREE.DoubleSide }),
+    );
+    patch.position.set(0, 0.91, 0.98);
+    patch.rotation.x = -0.25;
+    g.add(patch);
+
+    // Crisp white diagonal tasuki sash + red trim + gold rosette on shoulder
+    const tasuki = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.075, 10, 30), whiteMat);
+    tasuki.position.set(0, 0.56, 0.02);
+    tasuki.rotation.y = Math.PI * 0.5;
+    tasuki.rotation.x = 0.58;
+    tasuki.scale.set(1.0, 1.38, 1.0);
+    g.add(tasuki);
+    const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.055, 16), crimsonMat);
+    rosette.position.set(0.42, 0.84, 0.22);
+    rosette.rotation.z = -0.6;
+    g.add(rosette);
+    const rosetteCore = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), goldMat);
+    rosetteCore.position.set(0.44, 0.87, 0.24);
+    g.add(rosetteCore);
+
+    // Cheer flag perched jauntily behind the back
+    const flagGroup = new THREE.Group();
+    flagGroup.position.set(-0.34, 0.92, -0.58);
+    flagGroup.rotation.z = 0.34;
+    flagGroup.rotation.x = -0.28;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 1.15, 10), darkWoodMat);
+    pole.position.y = 0.42;
+    pole.castShadow = castShadow;
+    flagGroup.add(pole);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), goldMat);
+    finial.position.y = 1.01;
+    flagGroup.add(finial);
+    const pennant = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 0.025), crimsonMat);
+    pennant.position.set(0.29, 0.82, 0);
+    pennant.castShadow = castShadow;
+    flagGroup.add(pennant);
+    const pStripe = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.075, 0.03), goldMat);
+    pStripe.position.set(0.29, 0.82, 0);
+    flagGroup.add(pStripe);
+    g.add(flagGroup);
+  } else if (costume === 'medalist') {
+    // メダリスト: tricolor lanyard + oversized gleaming gold medal + golden laurel crown band
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.28,
+      metalness: 0.92,
+      roughness: 0.14,
+    });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.46 });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.46 });
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.55,
+      metalness: 0.5,
+      roughness: 0.12,
+    });
+
+    // Golden laurel crown-band around upper head
+    const wreath = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.036, 8, 28, Math.PI * 1.65),
+      goldMat,
+    );
+    wreath.position.set(0, 0.92, 0.42);
+    wreath.rotation.x = Math.PI * 0.46;
+    wreath.rotation.z = -Math.PI * 0.32;
+    g.add(wreath);
+    for (let i = -3; i <= 3; i++) {
+      if (i === 0) continue;
+      const angle = i * 0.34;
+      const leaf = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), goldMat);
+      leaf.position.set(Math.sin(angle) * 0.55, 0.96, 0.42 + Math.cos(angle) * 0.42);
+      leaf.scale.set(0.65, 1.35, 0.45);
+      leaf.rotation.z = -angle * 0.65;
+      g.add(leaf);
+    }
+
+    // Tricolor ribbon lanyard curving down to chest
+    const lanyardColors = [
+      { mat: redMat, x: -0.055 },
+      { mat: whiteMat, x: 0 },
+      { mat: blueMat, x: 0.055 },
+    ];
+    for (const part of lanyardColors) {
+      const strap = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.028, 8, 26, Math.PI * 1.2),
+        part.mat,
+      );
+      strap.position.set(part.x * 0.6, 0.6, 0.35);
+      strap.rotation.x = Math.PI * 0.38;
+      strap.rotation.z = Math.PI * 0.9;
+      g.add(strap);
+    }
+
+    // Big gleaming gold champion medal on chest
+    const medal = new THREE.Group();
+    medal.position.set(0, 0.24, 1.02);
+    medal.rotation.x = -0.14;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.055, 24), goldMat);
+    disc.rotation.x = Math.PI * 0.5;
+    disc.castShadow = castShadow;
+    medal.add(disc);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.028, 10, 24), goldMat);
+    medal.add(rim);
+    const starTex = createBadgeTexture('★', '#f59e0b', '#fef9c3');
+    extraTextures.push(starTex);
+    const face = new THREE.Mesh(
+      new THREE.CircleGeometry(0.18, 20),
+      new THREE.MeshBasicMaterial({ map: starTex }),
+    );
+    face.position.z = 0.032;
+    medal.add(face);
+    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), gemMat);
+    spark.position.set(0.16, 0.16, 0.04);
+    medal.add(spark);
+    g.add(medal);
+
+    // Champion capelet / sash ribbon trailing behind
+    const sashL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.85), blueMat);
+    sashL.position.set(-0.22, 0.88, -0.35);
+    sashL.rotation.x = -0.24;
+    sashL.rotation.y = 0.12;
+    g.add(sashL);
+    const sashR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.85), redMat);
+    sashR.position.set(0.22, 0.88, -0.35);
+    sashR.rotation.x = -0.24;
+    sashR.rotation.y = -0.12;
+    g.add(sashR);
+  } else if (costume === 'postman') {
+    // 新聞配達: sky-blue newsboy cap + leather satchel strap & bag + rolled morning newspaper
+    const skyMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.48 });
+    const navyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.55 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.52, metalness: 0.08 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.82, roughness: 0.24 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.88 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
+
+    // Classic sky-blue delivery cap with dark navy visor
+    const cap = new THREE.Group();
+    cap.position.set(0, 0.96, 0.42);
+    cap.rotation.x = 0.08;
+    cap.rotation.z = -0.08;
+    const crown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      skyMat,
+    );
+    crown.scale.set(1.06, 0.72, 1.12);
+    crown.castShadow = castShadow;
+    cap.add(crown);
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.4, 0.045, 18, 1, false, -Math.PI * 0.48, Math.PI * 0.96),
+      navyMat,
+    );
+    visor.position.set(0, 0.03, 0.24);
+    visor.rotation.x = 0.16;
+    cap.add(visor);
+    const capBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 14), whiteMat);
+    capBadge.rotation.x = Math.PI * 0.42;
+    capBadge.position.set(0, 0.18, 0.46);
+    cap.add(capBadge);
+    g.add(cap);
+
+    // Cross-body leather strap
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.055, 8, 28), leatherMat);
+    strap.position.set(0, 0.56, -0.04);
+    strap.rotation.y = Math.PI * 0.5;
+    strap.rotation.x = -0.52;
+    strap.scale.set(1.0, 1.36, 1.0);
+    g.add(strap);
+
+    // Classic leather satchel resting on the right hip/back
+    const bag = new THREE.Group();
+    bag.position.set(0.56, 0.58, -0.34);
+    bag.rotation.y = 0.35;
+    bag.rotation.z = -0.18;
+    const bodyBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.54), leatherMat);
+    bodyBox.castShadow = castShadow;
+    bag.add(bodyBox);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.56), leatherMat);
+    flap.position.set(0.01, 0.14, 0);
+    bag.add(flap);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 0.11), brassMat);
+    buckle.position.set(0.18, 0.05, 0);
+    bag.add(buckle);
+
+    // Rolled morning newspaper tucked under the flap
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.68, 14), paperMat);
+    roll.rotation.x = Math.PI * 0.5;
+    roll.position.set(0.02, 0.24, 0);
+    roll.castShadow = castShadow;
+    bag.add(roll);
+    const twine = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.07, 14), skyMat);
+    twine.rotation.x = Math.PI * 0.5;
+    twine.position.set(0.02, 0.24, 0);
+    bag.add(twine);
+    g.add(bag);
   }
 
   return { group: g, extraTextures };
@@ -1345,8 +1580,13 @@ export function createCatModel(
     if (accGroup) body.add(accGroup);
   }
 
-  // Dynamic collar bell when collar is enabled (skip for professor bow tie & sennin beard to avoid overlap)
-  if (collar.hex != null && config.costume !== 'professor' && config.costume !== 'sennin') {
+  // Dynamic collar bell when collar is enabled (skip for professor bow tie, medalist gold medal & sennin beard)
+  if (
+    collar.hex != null &&
+    config.costume !== 'professor' &&
+    config.costume !== 'medalist' &&
+    config.costume !== 'sennin'
+  ) {
     const bell = new THREE.Mesh(
       new THREE.SphereGeometry(0.085, 12, 10),
       new THREE.MeshStandardMaterial({ color: 0xfde047, metalness: 0.85, roughness: 0.2 }),

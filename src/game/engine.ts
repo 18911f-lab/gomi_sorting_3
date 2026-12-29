@@ -2,8 +2,15 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ArcadeAudio } from './audio';
 import { recordMatchCodex, recordPracticeCodexStep } from './achievements';
-import { recordDailyMatch, recordDailyPracticeStep } from './daily';
-import { readStorageString, STORAGE_KEYS, writeStorageString } from './storage';
+import { getDailyStagePair, recordDailyMatch, recordDailyPracticeStep } from './daily';
+import { loadRevengeItems, recordRevengeClear, recordRevengeMiss } from './revenge';
+import {
+  readStorageFlag,
+  readStorageString,
+  STORAGE_KEYS,
+  writeStorageFlag,
+  writeStorageString,
+} from './storage';
 import {
   CatConfig,
   getCostumeOption,
@@ -195,11 +202,16 @@ export class TrashDunkEngine {
   private pendingHighlight: Omit<HighlightClip, 'id' | 'dataUrl'> | null = null;
   private nextHighlightId = 1;
   private highlightCaptureCanvas: HTMLCanvasElement | null = null;
+  private highlightRingCanvas: HTMLCanvasElement | null = null;
+  private highlightRing: string[] = [];
+  private highlightRingLastMs = 0;
+  private highlightPostCaptures: Array<{ clip: HighlightClip; remaining: number }> = [];
   private ambientHighlightCaptured = false;
 
   // State
   private phase: GamePhase = 'title';
   private mode: GameMode = 'standard';
+  private activeGoalCategories: TrashCategory[] = ['burn', 'res'];
   private score = 0;
   private combo = 0;
   private maxCombo = 0;
@@ -224,6 +236,9 @@ export class TrashDunkEngine {
   private scanTime = 0;
   private scanTickTimer = 0;
   private scanLockPlayed = false;
+  private autoPickup = readStorageFlag(STORAGE_KEYS.autoPickup, false);
+  private vibrateEnabled = readStorageFlag(STORAGE_KEYS.vibrate, true);
+  private autoPickupCooldown = 0;
   private aim: HoopRig | null = null;
   private aimTargetX = 0;
   private aimIsLead = false;
@@ -270,6 +285,15 @@ export class TrashDunkEngine {
   private practiceCurrentItem: { kind: TrashKind; sizeInfo: TrashSizeInfo; gold: boolean; visual: TrashVisual } | null = null;
   private practiceNextItem: { kind: TrashKind; sizeInfo: TrashSizeInfo; gold: boolean; visual: TrashVisual } | null = null;
   private practiceItemGroup!: THREE.Group;
+  private revengeActive = false;
+  private revengeQueueIds = new Set<string>();
+  private revengeInitialCount = 0;
+  private revengeClearedCount = 0;
+  private tutorialActive = false;
+  private tutorialDashDone = false;
+  private tutorialPickupDone = false;
+  private tutorialDunkDone = false;
+  private tutorialFeverDone = false;
 
   // Input
   private inputBlocked = false;
@@ -620,7 +644,7 @@ export class TrashDunkEngine {
       !e.repeat &&
       (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
     ) {
-      const modes: GameMode[] = ['standard', 'hard', 'blitz'];
+      const modes: GameMode[] = ['standard', 'hard', 'blitz', 'daily'];
       const idx = Math.max(0, modes.indexOf(this.mode));
       const nextMode = modes[(idx + (e.code === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length];
       this.setMode(nextMode);
@@ -747,7 +771,21 @@ export class TrashDunkEngine {
     });
   }
 
-  private rebuildArena(wide: boolean) {
+  private getActiveCategories(mode: GameMode = this.mode): TrashCategory[] {
+    if (MODE_CONFIGS[mode].hoopCount === 4) {
+      return ['burn', 'res', 'nonburn', 'other'];
+    }
+    if (mode === 'daily') {
+      return getDailyStagePair();
+    }
+    return ['burn', 'res'];
+  }
+
+  private areCategoriesEqual(a: TrashCategory[], b: TrashCategory[]): boolean {
+    return a.length === b.length && a.every((c, i) => c === b[i]);
+  }
+
+  private rebuildArena(wide: boolean, categories?: TrashCategory[]) {
     if (this.arena) {
       this.arena.scoreboard.dispose();
       this.arena.ribbonTex.dispose();
@@ -760,6 +798,8 @@ export class TrashDunkEngine {
       this.disposeObjectTree(h.root);
     }
 
+    const activeCats = categories ?? this.getActiveCategories();
+    this.activeGoalCategories = [...activeCats];
     this.currentHoopCount = wide ? 4 : 2;
     this.arena = createArena(this.scene, this.maxAnisotropy, this.isSoftwareGl || this.useCanvas2D, wide);
 
@@ -772,8 +812,8 @@ export class TrashDunkEngine {
           createHoopModel('other', 11.4, this.maxAnisotropy, usePbr),
         ]
       : [
-          createHoopModel('burn', -5.4, this.maxAnisotropy, usePbr),
-          createHoopModel('res', 5.4, this.maxAnisotropy, usePbr),
+          createHoopModel(activeCats[0] ?? 'burn', -5.4, this.maxAnisotropy, usePbr),
+          createHoopModel(activeCats[1] ?? 'res', 5.4, this.maxAnisotropy, usePbr),
         ];
 
     for (const h of this.hoops) {
@@ -798,8 +838,12 @@ export class TrashDunkEngine {
     this.mode = mode;
     const cfg = MODE_CONFIGS[mode];
     this.timeLeft = cfg.duration;
-    if (cfg.hoopCount !== this.currentHoopCount) {
-      this.rebuildArena(cfg.hoopCount === 4);
+    const targetCats = this.getActiveCategories(mode);
+    if (
+      cfg.hoopCount !== this.currentHoopCount ||
+      !this.areCategoriesEqual(targetCats, this.activeGoalCategories)
+    ) {
+      this.rebuildArena(cfg.hoopCount === 4, targetCats);
       this.clearTrashes();
       this.spawnInitialTrash();
     }
@@ -810,15 +854,65 @@ export class TrashDunkEngine {
     this.emitHud();
   }
 
-  public startGame(mode?: GameMode) {
+  private getFeverThreshold(): number {
+    return this.tutorialActive ? 3 : 5;
+  }
+
+  public startTutorialMatch() {
+    this.tutorialActive = true;
+    this.tutorialDashDone = false;
+    this.tutorialPickupDone = false;
+    this.tutorialDunkDone = false;
+    this.tutorialFeverDone = false;
+    this.startGame('standard', { preserveTutorial: true });
+  }
+
+  public finishTutorialEarly() {
+    if (!this.tutorialActive || (this.phase !== 'playing' && this.phase !== 'paused')) return;
+    this.finishGame();
+  }
+
+  public startRevengeDojo(itemIds?: string[]): boolean {
+    const ids =
+      itemIds && itemIds.length > 0
+        ? Array.from(new Set(itemIds.filter((id) => HARD_TRASH_KINDS.some((k) => k.id === id))))
+        : loadRevengeItems().map((entry) => entry.kind.id);
+    if (ids.length === 0) return false;
+    this.revengeActive = true;
+    this.revengeQueueIds = new Set(ids);
+    this.revengeInitialCount = ids.length;
+    this.revengeClearedCount = 0;
+    this.tutorialActive = false;
+    this.startGame('practice', { preserveRevenge: true });
+    return true;
+  }
+
+  public startGame(mode?: GameMode, options?: { preserveRevenge?: boolean; preserveTutorial?: boolean }) {
     if (mode) this.mode = mode;
+    if (!options?.preserveRevenge) {
+      this.revengeActive = false;
+      this.revengeQueueIds.clear();
+      this.revengeInitialCount = 0;
+      this.revengeClearedCount = 0;
+    }
+    if (!options?.preserveTutorial) {
+      this.tutorialActive = false;
+      this.tutorialDashDone = false;
+      this.tutorialPickupDone = false;
+      this.tutorialDunkDone = false;
+      this.tutorialFeverDone = false;
+    }
     this.previewMode = false;
     const cfg = MODE_CONFIGS[this.mode];
     this.audio.unlock();
     this.audio.playStart();
 
-    if (cfg.hoopCount !== this.currentHoopCount) {
-      this.rebuildArena(cfg.hoopCount === 4);
+    const targetCats = this.getActiveCategories(this.mode);
+    if (
+      cfg.hoopCount !== this.currentHoopCount ||
+      !this.areCategoriesEqual(targetCats, this.activeGoalCategories)
+    ) {
+      this.rebuildArena(cfg.hoopCount === 4, targetCats);
     }
 
     // Clear held & particles & trash
@@ -845,8 +939,8 @@ export class TrashDunkEngine {
     this.okStats = {};
     this.missStats = {};
     this.missKindMap = {};
-    this.timeLeft = cfg.duration;
-    this.lastWholeSec = cfg.duration;
+    this.timeLeft = this.tutorialActive ? 45 : cfg.duration;
+    this.lastWholeSec = this.tutorialActive ? 45 : cfg.duration;
     this.hoopPhase = 0;
     this.timeScale = 1;
     this.stamina = 1;
@@ -876,10 +970,14 @@ export class TrashDunkEngine {
     this.lastAim = null;
     this.scanTime = 0;
     this.scanLockPlayed = false;
+    this.autoPickupCooldown = 0.28;
     this.hasMoved = false;
     this.summary = null;
     this.highlights = [];
     this.pendingHighlight = null;
+    this.highlightRing = [];
+    this.highlightRingLastMs = 0;
+    this.highlightPostCaptures = [];
     this.ambientHighlightCaptured = false;
     this.practiceStage = this.mode === 'practice' ? 'quiz' : null;
     this.practiceFlyP = 0;
@@ -930,16 +1028,27 @@ export class TrashDunkEngine {
       this.showCallout('いざ、分別！', '#fde047');
     } else {
       this.spawnInitialTrash();
-      this.showBanner('TIP OFF!', 1.8);
-      this.showCallout('TIP OFF!', '#fbbf24');
+      if (this.tutorialActive) {
+        this.showBanner('TUTORIAL · 45秒', 2.0);
+        this.showCallout('3連続ダンクでFEVER体験！', '#fde047');
+      } else {
+        this.showBanner('TIP OFF!', 1.8);
+        this.showCallout('TIP OFF!', '#fbbf24');
+      }
     }
     this.syncBgmMood();
+    this.triggerVibrate([15, 25, 25]);
     this.emitHud();
   }
 
   public returnToTitle() {
     this.phase = 'title';
     this.dunk = null;
+    this.revengeActive = false;
+    this.revengeQueueIds.clear();
+    this.revengeInitialCount = 0;
+    this.revengeClearedCount = 0;
+    this.tutorialActive = false;
     this.syncBgmMood();
     if (this.held) {
       this.cat.holdAnchor.remove(this.held.entity.visual.group);
@@ -959,6 +1068,9 @@ export class TrashDunkEngine {
     this.resetNyanTrail();
     this.highlights = [];
     this.pendingHighlight = null;
+    this.highlightRing = [];
+    this.highlightRingLastMs = 0;
+    this.highlightPostCaptures = [];
     this.ambientHighlightCaptured = false;
     this.practiceStage = null;
     this.practiceResult = null;
@@ -1010,6 +1122,31 @@ export class TrashDunkEngine {
     this.emitHud();
   }
 
+  public toggleAutoPickup() {
+    this.autoPickup = !this.autoPickup;
+    writeStorageFlag(STORAGE_KEYS.autoPickup, this.autoPickup);
+    this.emitHud();
+  }
+
+  public toggleVibrate() {
+    this.vibrateEnabled = !this.vibrateEnabled;
+    writeStorageFlag(STORAGE_KEYS.vibrate, this.vibrateEnabled);
+    if (this.vibrateEnabled) {
+      this.triggerVibrate(25);
+    }
+    this.emitHud();
+  }
+
+  private triggerVibrate(pattern: number | number[]) {
+    if (!this.vibrateEnabled) return;
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore unsupported or blocked haptics
+    }
+  }
+
   private syncBgmMood() {
     if (this.phase !== 'playing') {
       this.audio.setBgmMood('off');
@@ -1017,7 +1154,7 @@ export class TrashDunkEngine {
     }
     if (this.mode === 'practice') {
       this.audio.setBgmMood('dojo');
-    } else if (this.combo >= 5) {
+    } else if (this.combo >= this.getFeverThreshold()) {
       this.audio.setBgmMood('fever');
     } else if (this.timeLeft <= 15 && this.timeLeft > 0) {
       this.audio.setBgmMood('urgent');
@@ -1123,7 +1260,8 @@ export class TrashDunkEngine {
       this.scanTime = 0;
       this.scanLockPlayed = false;
       this.audio.playPickup(entity.gold);
-      if (navigator.vibrate) navigator.vibrate(18);
+      this.triggerVibrate(entity.gold ? [18, 18, 28] : 18);
+      if (this.tutorialActive) this.tutorialPickupDone = true;
 
       // In 2-room Practice Mode, picking up a trash item zooms the cat straight to the back quiz room!
       if (this.mode === 'practice' && this.practiceStage === 'pickup') {
@@ -1168,6 +1306,8 @@ export class TrashDunkEngine {
       this.squashVel = 2.4;
       this.happyTimer = Math.max(this.happyTimer, 0.9);
       this.audio.playJump(powerSlam);
+      this.triggerVibrate(18);
+      this.autoPickupCooldown = 0.28;
       this.spawnBurst(this.catPos.x, 0.25, this.catPos.z, 8, 'dust');
       this.emitHud();
     }
@@ -1193,10 +1333,18 @@ export class TrashDunkEngine {
   private rollPracticeTrash(
     excludeName?: string,
   ): { kind: TrashKind; sizeInfo: TrashSizeInfo; gold: boolean; visual: TrashVisual } {
-    const categories: TrashCategory[] = ['burn', 'res', 'nonburn', 'other'];
-    const targetCat = categories[Math.floor(Math.random() * categories.length)];
-    const pool = HARD_TRASH_KINDS.filter((k) => k.category === targetCat && k.name !== excludeName);
-    const kind = pool[Math.floor(Math.random() * pool.length)] ?? HARD_TRASH_KINDS[0];
+    let kind: TrashKind;
+    if (this.revengeActive && this.revengeQueueIds.size > 0) {
+      const queuePool = HARD_TRASH_KINDS.filter((k) => this.revengeQueueIds.has(k.id));
+      const fresh = excludeName ? queuePool.filter((k) => k.name !== excludeName) : queuePool;
+      const pickPool = fresh.length > 0 ? fresh : queuePool;
+      kind = pickPool[Math.floor(Math.random() * pickPool.length)] ?? HARD_TRASH_KINDS[0];
+    } else {
+      const categories: TrashCategory[] = ['burn', 'res', 'nonburn', 'other'];
+      const targetCat = categories[Math.floor(Math.random() * categories.length)];
+      const pool = HARD_TRASH_KINDS.filter((k) => k.category === targetCat && k.name !== excludeName);
+      kind = pool[Math.floor(Math.random() * pool.length)] ?? HARD_TRASH_KINDS[0];
+    }
     const sizeInfo = rollTrashSize(kind, { allowBulkyOverride: true });
     const gold = Math.random() < MODE_CONFIGS.practice.goldChance;
     const asset = resolveTrashAsset(kind);
@@ -1228,8 +1376,23 @@ export class TrashDunkEngine {
   }
 
   private advancePracticeRoom() {
+    if (this.revengeActive && this.revengeQueueIds.size === 0) {
+      this.showBanner('リベンジ制覇！', 2.4);
+      this.showCallout('苦手品目すべて克服！', '#34d399');
+      this.finishPractice();
+      return;
+    }
     if (this.practiceCurrentItem) {
       this.practiceItemGroup.remove(this.practiceCurrentItem.visual.group);
+    }
+    if (
+      this.revengeActive &&
+      this.practiceNextItem &&
+      !this.revengeQueueIds.has(this.practiceNextItem.kind.id)
+    ) {
+      this.practiceItemGroup.remove(this.practiceNextItem.visual.group);
+      this.practiceNextItem = this.rollPracticeTrash();
+      this.practiceItemGroup.add(this.practiceNextItem.visual.group);
     }
     this.practiceCurrentItem = this.practiceNextItem;
     if (this.practiceCurrentItem) {
@@ -1364,6 +1527,11 @@ export class TrashDunkEngine {
       else if (effCat === 'nonburn') this.nonburnOkCount++;
       else this.otherOkCount++;
       this.okItemIds.add(cur.kind.id);
+      if (this.revengeActive && this.revengeQueueIds.has(cur.kind.id)) {
+        this.revengeQueueIds.delete(cur.kind.id);
+        this.revengeClearedCount++;
+        recordRevengeClear(cur.kind.id);
+      }
       if (cur.gold) this.goldenDunks++;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
       this.okStats[cur.kind.name] = (this.okStats[cur.kind.name] || 0) + 1;
@@ -1386,6 +1554,7 @@ export class TrashDunkEngine {
     } else {
       this.combo = 0;
       this.missCount++;
+      recordRevengeMiss(cur.kind.id);
       const missKey = cur.sizeInfo.has30cmRule
         ? `${cur.kind.name} (${cur.sizeInfo.sizeCm}cm)`
         : cur.kind.name;
@@ -1478,9 +1647,7 @@ export class TrashDunkEngine {
   private spawnTrash() {
     const cfg = MODE_CONFIGS[this.mode];
     const wide = cfg.hoopCount === 4;
-    const categories: TrashCategory[] = wide
-      ? ['burn', 'res', 'nonburn', 'other']
-      : ['burn', 'res'];
+    const categories = this.getActiveCategories();
 
     // Keep categories balanced across the active hoops
     const counts = categories.map((cat) => ({
@@ -1491,13 +1658,15 @@ export class TrashDunkEngine {
     const leastCats = counts.filter((c) => c.n === minCount).map((c) => c.cat);
     const targetCat = leastCats[Math.floor(Math.random() * leastCats.length)];
 
-    const catalog = wide ? HARD_TRASH_KINDS : TRASH_KINDS;
+    const catalog = wide || this.mode === 'daily' ? HARD_TRASH_KINDS : TRASH_KINDS;
     const pool = catalog.filter((k) => k.category === targetCat);
     const activeNames = new Set(this.trashes.map((t) => t.kind.name));
     const freshPool = pool.filter((k) => !activeNames.has(k.name));
     const pickPool = freshPool.length > 0 ? freshPool : pool;
     const kind = pickPool[Math.floor(Math.random() * pickPool.length)];
-    const sizeInfo = rollTrashSize(kind, { allowBulkyOverride: wide });
+    const sizeInfo = rollTrashSize(kind, {
+      allowBulkyOverride: wide || (this.mode === 'daily' && categories.includes('other')),
+    });
     const gold = Math.random() < cfg.goldChance;
     const asset = resolveTrashAsset(kind);
     const visual = createTrashModel(asset.modelId, gold, !this.isSoftwareGl, asset.spriteUrl);
@@ -1742,6 +1911,51 @@ export class TrashDunkEngine {
     }
   }
 
+  private captureRingFrame(nowMs: number) {
+    if (this.isSoftwareGl || this.phase !== 'playing') return;
+    if (nowMs - this.highlightRingLastMs < 83) return;
+    this.highlightRingLastMs = nowMs;
+
+    const src = this.renderer?.domElement;
+    if (!src || src.width < 16 || src.height < 16) return;
+    try {
+      const targetW = 480;
+      const targetH = Math.max(180, Math.round((src.height / src.width) * targetW));
+      if (!this.highlightRingCanvas) {
+        this.highlightRingCanvas = document.createElement('canvas');
+      }
+      const c = this.highlightRingCanvas;
+      if (c.width !== targetW || c.height !== targetH) {
+        c.width = targetW;
+        c.height = targetH;
+      }
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(src, 0, 0, targetW, targetH);
+      const frameUrl = c.toDataURL('image/jpeg', 0.6);
+      if (!frameUrl || frameUrl.length < 800) return;
+
+      this.highlightRing.push(frameUrl);
+      if (this.highlightRing.length > 18) {
+        this.highlightRing.shift();
+      }
+      if (this.highlightPostCaptures.length > 0) {
+        for (let i = this.highlightPostCaptures.length - 1; i >= 0; i--) {
+          const tracker = this.highlightPostCaptures[i];
+          if (tracker.clip.frames && tracker.remaining > 0) {
+            tracker.clip.frames.push(frameUrl);
+            tracker.remaining -= 1;
+          }
+          if (tracker.remaining <= 0) {
+            this.highlightPostCaptures.splice(i, 1);
+          }
+        }
+      }
+    } catch {
+      // Ignore canvas readback failures (e.g., restricted GPU contexts)
+    }
+  }
+
   private captureHighlightFrame(meta: Omit<HighlightClip, 'id' | 'dataUrl'>) {
     const src = this.renderer?.domElement;
     if (!src || src.width < 16 || src.height < 16) return;
@@ -1759,16 +1973,21 @@ export class TrashDunkEngine {
       const ctx = c.getContext('2d');
       if (!ctx) return;
       ctx.drawImage(src, 0, 0, targetW, targetH);
-      const dataUrl = c.toDataURL('image/jpeg', 0.72);
+      const dataUrl = c.toDataURL('image/jpeg', 0.78);
       if (!dataUrl || dataUrl.length < 1000) return;
 
+      const preFrames = this.isSoftwareGl ? [] : [...this.highlightRing];
       const clip: HighlightClip = {
         id: this.nextHighlightId++,
         dataUrl,
+        frames: preFrames.length > 0 ? [...preFrames, dataUrl] : undefined,
+        frameIntervalMs: 83,
         ...meta,
       };
-      if (this.highlights.length < 6) {
+      let kept = false;
+      if (this.highlights.length < 4) {
         this.highlights.push(clip);
+        kept = true;
       } else {
         // Replace lowest-weight (or oldest tied) highlight so best moments stay
         let worstIdx = 0;
@@ -1778,9 +1997,17 @@ export class TrashDunkEngine {
           }
         }
         if (meta.weight >= this.highlights[worstIdx].weight) {
+          const removed = this.highlights[worstIdx];
+          this.highlightPostCaptures = this.highlightPostCaptures.filter(
+            (t) => t.clip.id !== removed.id,
+          );
           this.highlights.splice(worstIdx, 1);
           this.highlights.push(clip);
+          kept = true;
         }
+      }
+      if (kept && clip.frames && !this.isSoftwareGl) {
+        this.highlightPostCaptures.push({ clip, remaining: 8 });
       }
     } catch {
       // Ignore canvas readback failures (e.g., restricted GPU contexts)
@@ -1846,9 +2073,14 @@ export class TrashDunkEngine {
       const pts = Math.round(100 * this.combo * mult * cfg.scoreMult);
       this.score += pts;
 
-      const isFeverStart = this.combo === 5;
-      const isMilestone = this.combo > 5 && this.combo % 5 === 0;
-      const isFever = this.combo >= 5;
+      const feverThreshold = this.getFeverThreshold();
+      const isFeverStart = this.combo === feverThreshold;
+      const isMilestone = this.combo > feverThreshold && this.combo % 5 === 0;
+      const isFever = this.combo >= feverThreshold;
+      if (this.tutorialActive) {
+        this.tutorialDunkDone = true;
+        if (isFeverStart || isFever) this.tutorialFeverDone = true;
+      }
       const hoopHex = entity.gold ? 0xfde047 : isFeverStart ? 0xff2e97 : CATEGORY_META[hoop.category].hex;
       const hoopCss = entity.gold
         ? '#fde047'
@@ -1923,9 +2155,9 @@ export class TrashDunkEngine {
       this.happyTimer = 0.9;
 
       this.audio.playDunk(this.combo, entity.gold, powerSlam);
-      if (navigator.vibrate) {
-        navigator.vibrate(isFeverStart ? [55, 25, 85, 25, 65] : powerSlam ? [45, 25, 70] : [30, 20, 45]);
-      }
+      this.triggerVibrate(
+        isFeverStart ? [55, 25, 85, 25, 65] : powerSlam ? [45, 25, 70] : [30, 20, 45],
+      );
 
       // Flashy multi-layer dunk celebration particles scaled by combo!
       const comboMult = Math.min(1.9, 1 + Math.max(0, this.combo - 1) * 0.12);
@@ -1987,6 +2219,7 @@ export class TrashDunkEngine {
       const rightLabel = CATEGORY_META[effCat].label;
       this.combo = 0;
       this.missCount++;
+      recordRevengeMiss(entity.kind.id);
       const missKey = entity.sizeInfo.has30cmRule
         ? `${name} (${entity.sizeInfo.sizeCm}cm)`
         : name;
@@ -2007,13 +2240,13 @@ export class TrashDunkEngine {
       } else {
         this.showCallout('惜しい！', '#fb7185');
         const dirHint =
-          cfg.hoopCount === 2 ? (effCat === 'burn' ? ' (左)' : ' (右)') : '';
+          cfg.hoopCount === 2 ? (this.hoops[0]?.category === effCat ? ' (左)' : ' (右)') : '';
         this.addPopup(`正: ${rightLabel}${dirHint}`, hoop.x, 4.8, -13.6, '#fb7185');
       }
       this.showBanner(`惜しい！ ${missKey} は ${rightLabel}`, 2.0);
       this.shake = 0.35;
       this.audio.playMiss();
-      if (navigator.vibrate) navigator.vibrate(120);
+      this.triggerVibrate(120);
 
       // Bounce trash back onto court so player can re-sort
       const dropBound = cfg.hoopCount === 4 ? 16.5 : 10.5;
@@ -2045,6 +2278,7 @@ export class TrashDunkEngine {
       this.showCallout('稽古終了！', '#f3d98b');
     } else {
       this.audio.playBuzzer();
+      this.triggerVibrate([80, 40, 120]);
       this.showBanner('TIME UP!', 3.0);
       this.showCallout('TIME UP!', '#fbbf24');
     }
@@ -2057,8 +2291,8 @@ export class TrashDunkEngine {
     }
 
     const prevBest = this.getBestScore(this.mode);
-    const isNewRecord = this.score > prevBest;
-    const bestScore = isNewRecord ? this.score : prevBest;
+    const isNewRecord = !this.tutorialActive && this.score > prevBest;
+    const bestScore = this.tutorialActive ? prevBest : isNewRecord ? this.score : prevBest;
     if (isNewRecord) this.saveBestScore(this.mode, bestScore);
 
     const cfg = MODE_CONFIGS[this.mode];
@@ -2106,6 +2340,7 @@ export class TrashDunkEngine {
     this.summary = {
       mode: this.mode,
       hoopCount: cfg.hoopCount,
+      activeCategories: [...this.activeGoalCategories],
       scoreMult: cfg.scoreMult,
       score: this.score,
       bestScore,
@@ -2127,6 +2362,10 @@ export class TrashDunkEngine {
         totalCount: daily.overview.totalCount,
         newlyCompletedLabels: daily.newlyCompletedLabels,
       },
+      isRevenge: this.revengeActive || undefined,
+      revengeClearedCount: this.revengeActive ? this.revengeClearedCount : undefined,
+      revengeInitialCount: this.revengeActive ? this.revengeInitialCount : undefined,
+      isTutorial: this.tutorialActive || undefined,
     };
     this.emitHud();
   }
@@ -2171,6 +2410,7 @@ export class TrashDunkEngine {
       this.update(rawDt, now);
       if (this.renderer) {
         this.renderer.render(this.scene, this.camera);
+        this.captureRingFrame(now);
         if (this.pendingHighlight) {
           const meta = this.pendingHighlight;
           this.pendingHighlight = null;
@@ -2192,7 +2432,7 @@ export class TrashDunkEngine {
       } else if (this.swRenderer) {
         this.swRenderer.hoopRefs = this.hoops.map((h) => ({ x: h.x, category: h.category }));
         this.swRenderer.render(this.scene, this.camera, {
-          fever: this.combo >= 5 && this.phase === 'playing',
+          fever: this.combo >= this.getFeverThreshold() && this.phase === 'playing',
           score: this.score,
           timeLeft: this.timeLeft,
           combo: this.combo,
@@ -2244,7 +2484,7 @@ export class TrashDunkEngine {
 
     this.elapsed += dt;
     const cfg = MODE_CONFIGS[this.mode];
-    const fever = this.combo >= 5 && this.phase === 'playing';
+    const fever = this.combo >= this.getFeverThreshold() && this.phase === 'playing';
 
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
@@ -2643,7 +2883,7 @@ export class TrashDunkEngine {
             this.spawnBurst(impact.x, impact.y, impact.z - 0.2, 16, 'streamer');
             if (isCorrect) {
               this.audio.playShojiBreak(this.combo, Boolean(cur?.gold));
-              if (navigator.vibrate) navigator.vibrate(isFeverStart ? [45, 20, 75] : [35, 20, 50]);
+              this.triggerVibrate(isFeverStart ? [45, 20, 75] : [35, 20, 50]);
               if (isFeverStart) {
                 this.showCallout('FEVER! NYAN!!', '#ff85c8');
                 this.audio.playFeverStart();
@@ -2722,7 +2962,7 @@ export class TrashDunkEngine {
             this.squashVel = -1.8;
             this.audio.playShojiThud();
             this.showCallout('おしい！', '#fb7185');
-            if (navigator.vibrate) navigator.vibrate(110);
+            this.triggerVibrate(110);
           }
           const t = (p - 0.40) / 0.60;
           const easeOut = 1 - Math.pow(1 - t, 2.2);
@@ -2800,6 +3040,9 @@ export class TrashDunkEngine {
       if (this.dashing) {
         this.stamina = Math.max(0, this.stamina - dt * 0.42);
         targetFov = 68;
+        if (this.tutorialActive && this.phase === 'playing') {
+          this.tutorialDashDone = true;
+        }
       } else {
         this.stamina = Math.min(1, this.stamina + dt * 0.36);
       }
@@ -3118,20 +3361,36 @@ export class TrashDunkEngine {
       }
     }
 
-    // Nearest trash scanning
+    // Nearest trash scanning & optional mobile auto-pickup
+    if (this.autoPickupCooldown > 0) {
+      this.autoPickupCooldown = Math.max(0, this.autoPickupCooldown - dt);
+    }
     this.near = null;
+    let nearestDist = Infinity;
     if (!this.held && this.phase === 'playing') {
       let minDist = 3.1;
       for (const t of this.trashes) {
         const d = Math.hypot(t.x - this.catPos.x, t.z - this.catPos.z);
         if (d < minDist) {
           minDist = d;
+          nearestDist = d;
           this.near = t;
         }
       }
     }
 
-    if (this.near !== this.lastNear) {
+    if (
+      this.autoPickup &&
+      !this.held &&
+      this.near &&
+      !this.dunk &&
+      this.autoPickupCooldown <= 0 &&
+      this.phase === 'playing' &&
+      nearestDist < 2.25 &&
+      (this.mode !== 'practice' || this.practiceStage === 'pickup')
+    ) {
+      this.triggerAction();
+    } else if (this.near !== this.lastNear) {
       this.lastNear = this.near;
       this.scanTime = 0;
       this.scanTickTimer = 0;
@@ -3147,6 +3406,7 @@ export class TrashDunkEngine {
       } else if (!this.scanLockPlayed) {
         this.scanLockPlayed = true;
         this.audio.playScanLock();
+        this.triggerVibrate(12);
       }
     }
     if (this.held && this.phase === 'playing') {
@@ -3329,7 +3589,7 @@ export class TrashDunkEngine {
       this.score,
       this.timeLeft,
       this.combo,
-      this.combo >= 5 && this.phase === 'playing',
+      this.combo >= this.getFeverThreshold() && this.phase === 'playing',
       urgent,
       this.bannerText,
       this.timeScale < 0.99,
@@ -3479,13 +3739,14 @@ export class TrashDunkEngine {
       phase: this.phase,
       mode: this.mode,
       hoopCount: cfg.hoopCount,
+      activeCategories: [...this.activeGoalCategories],
       scoreMult: cfg.scoreMult,
       score: this.score,
       bestScore: this.getBestScore(this.mode),
       combo: this.combo,
-      fever: this.combo >= 5 && this.phase === 'playing',
+      fever: this.combo >= this.getFeverThreshold() && this.phase === 'playing',
       timeLeft: this.timeLeft,
-      maxTime: cfg.duration,
+      maxTime: this.tutorialActive ? 45 : cfg.duration,
       timeScale: this.timeScale,
       stamina: this.stamina,
       dashing: this.dashing,
@@ -3493,6 +3754,8 @@ export class TrashDunkEngine {
       movingHoops,
       muted: this.audio.muted,
       bgmMuted: this.audio.bgmMuted,
+      autoPickup: this.autoPickup,
+      vibrate: this.vibrateEnabled,
       hasMoved: this.hasMoved,
       lastCallout: this.lastCallout,
       held:
@@ -3538,6 +3801,20 @@ export class TrashDunkEngine {
       practiceCorrect: this.practiceCorrect,
       practiceRoom: this.practiceRoom,
       practiceMeasureProgress: Math.min(1, this.practiceQuizTime / 1.05),
+      revengeActive: this.revengeActive || undefined,
+      revengeRemaining: this.revengeActive ? this.revengeQueueIds.size : undefined,
+      revengeCleared: this.revengeActive ? this.revengeClearedCount : undefined,
+      tutorialActive: this.tutorialActive || undefined,
+      tutorialSteps: this.tutorialActive
+        ? {
+            moved: this.hasMoved,
+            dashed: this.tutorialDashDone,
+            picked: this.tutorialPickupDone,
+            dunked: this.tutorialDunkDone,
+            fevered: this.tutorialFeverDone,
+            feverThreshold: this.getFeverThreshold(),
+          }
+        : undefined,
       practiceDoorRect,
       practiceWrongDoorRect,
       comboEvent: this.comboEvent,
@@ -3546,7 +3823,10 @@ export class TrashDunkEngine {
         color: this.screenFlashColor,
       },
       shakeAmount: Math.min(1, this.shake),
-      feverIntensity: this.combo >= 5 && this.phase === 'playing' ? Math.min(1.5, 0.55 + (this.combo - 5) * 0.16) : 0,
+      feverIntensity:
+        this.combo >= this.getFeverThreshold() && this.phase === 'playing'
+          ? Math.min(1.5, 0.55 + (this.combo - this.getFeverThreshold()) * 0.16)
+          : 0,
       streakHeat: this.phase === 'playing' ? Math.min(1, this.combo / 5) : 0,
     });
   }

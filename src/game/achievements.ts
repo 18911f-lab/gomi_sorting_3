@@ -3,7 +3,7 @@ import { SHIBUYA_META } from './shibuyaData';
 import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
 import type { GameSummary, TrashCategory } from './types';
 
-export type AchievementCategory = 'sorting' | 'dojo' | 'feats' | 'mastery';
+export type AchievementCategory = 'sorting' | 'dojo' | 'feats' | 'ranking' | 'mastery';
 
 export interface AchievementDef {
   id: string;
@@ -38,6 +38,7 @@ export const ACHIEVEMENT_CATEGORIES: Array<{ id: AchievementCategory | 'all'; la
   { id: 'sorting', label: '分別修行' },
   { id: 'dojo', label: '障子道場' },
   { id: 'feats', label: '華麗なる技' },
+  { id: 'ranking', label: 'ランキング' },
   { id: 'mastery', label: '道場極伝' },
 ];
 
@@ -172,6 +173,53 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     sealChar: '秀',
     accentHex: '#b8861d',
     getProgress: (_p, c) => ({ current: Math.min(1, c.highRanks), target: 1 }),
+  },
+
+  // ランキング (Leaderboard — 参加・継続・自己更新ベース)
+  {
+    id: 'lb_first_post',
+    category: 'ranking',
+    title: '全国デビュー',
+    description: 'はじめてランキングにスコアを登録する',
+    sealChar: '登',
+    accentHex: '#e11d48',
+    getProgress: (p) => ({ current: Math.min(1, p.lbPosts), target: 1 }),
+  },
+  {
+    id: 'lb_daily_post',
+    category: 'ranking',
+    title: '日課のネコ',
+    description: 'デイリーステージでランキングに登録する',
+    sealChar: '日',
+    accentHex: '#0284c7',
+    getProgress: (p) => ({ current: Math.min(1, p.lbDailyDates.length), target: 1 }),
+  },
+  {
+    id: 'lb_all_modes',
+    category: 'ranking',
+    title: '四冠挑戦者',
+    description: '全4部門（通常・ハード・スピード・デイリー）で登録する',
+    sealChar: '挑',
+    accentHex: '#c87f24',
+    getProgress: (p) => ({ current: Math.min(4, p.lbModesPosted.length), target: 4 }),
+  },
+  {
+    id: 'lb_self_pb',
+    category: 'ranking',
+    title: '昨日の自分越え',
+    description: '同じ部門で自己ベストを更新して再登録する',
+    sealChar: '超',
+    accentHex: '#2f6e49',
+    getProgress: (p) => ({ current: Math.min(1, p.lbSelfPbCount), target: 1 }),
+  },
+  {
+    id: 'lb_top10',
+    category: 'ranking',
+    title: '十傑入り',
+    description: 'どの部門でもランキング Top 10 に1回入る',
+    sealChar: '傑',
+    accentHex: '#b8861d',
+    getProgress: (p) => ({ current: Math.min(1, p.lbTop10Count), target: 1 }),
   },
 
   // 道場極伝 (Collection & Grandmaster)
@@ -357,6 +405,16 @@ export function recordScrollRead(): AchievementDef[] {
   const { state, newlyUnlocked } = syncUnlocks(next, loadPlayerProgress());
   saveDojoCodex(state);
   emitCodexUnlock(newlyUnlocked);
+  return newlyUnlocked;
+}
+
+export function syncCodexFromLeaderboard(): AchievementDef[] {
+  const cur = loadDojoCodex();
+  const { state, newlyUnlocked } = syncUnlocks(cur, loadPlayerProgress());
+  if (newlyUnlocked.length > 0) {
+    saveDojoCodex(state);
+    emitCodexUnlock(newlyUnlocked);
+  }
   return newlyUnlocked;
 }
 

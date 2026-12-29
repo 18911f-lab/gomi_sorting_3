@@ -162,6 +162,7 @@ export class TrashDunkEngine {
   private maxAnisotropy = 4;
   private catConfig: CatConfig = loadCatConfig();
   private previewMode = false;
+  private ogpMode = false;
   private previewYaw = 0.42;
   private previewWide = true;
   private previewPanelHidden = false;
@@ -1209,6 +1210,23 @@ export class TrashDunkEngine {
       this.squashVel = 4.2;
     }
     this.syncEnvironmentVisibility();
+  }
+
+  public setOgpCaptureMode(active: boolean) {
+    this.ogpMode = active;
+    if (active && this.phase === 'title') {
+      const wide = this.currentHoopCount === 4;
+      this.catPos.set(0, 0, 3.2);
+      this.catYaw = 0;
+      this.camPos.set(0, wide ? 3.4 : 2.9, wide ? 12.4 : 10.2);
+      this.camLook.set(0, wide ? 2.1 : 1.85, -2.8);
+      if (this.camera) {
+        this.camera.fov = wide ? 56 : 52;
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camLook);
+        this.camera.updateProjectionMatrix();
+      }
+    }
   }
 
   public setPreviewCamera(wide: boolean, panelHidden: boolean) {
@@ -2767,6 +2785,19 @@ export class TrashDunkEngine {
         this.catYaw = Math.PI + Math.sin(this.elapsed * 0.7) * 0.25;
         this.cat.body.rotation.set(0, 0, Math.sin(this.elapsed * 2.1) * 0.04);
         this.cat.tail.rotation.y = Math.sin(this.elapsed * 4.4) * 0.48;
+      } else if (this.ogpMode) {
+        // Dead-center straight-on hero shot of the cat with symmetrical hoops behind for OGP capture
+        const wide = this.currentHoopCount === 4;
+        wantCam.set(0, wide ? 3.4 : 2.9, wide ? 12.4 : 10.2);
+        wantLook.set(0, wide ? 2.1 : 1.85, -2.8);
+        targetFov = wide ? 56 : 52;
+
+        const breath = Math.sin(this.elapsed * 2.2);
+        poseSquash = 1.0 + breath * 0.025;
+        this.catPos.set(0, 0, 3.2);
+        this.catYaw = 0;
+        this.cat.body.rotation.set(0, 0, 0);
+        this.cat.tail.rotation.y = Math.sin(this.elapsed * 3.8) * 0.3;
       } else {
         // Lively attract camera orbiting the warm-up arena (pulled back wider for 4-hoop gym)
         const wide = this.currentHoopCount === 4;

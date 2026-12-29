@@ -1,9 +1,9 @@
-const CACHE_NAME = 'bunbetsu-dunk-v1';
+const CACHE_NAME = 'bunbetsu-dunk-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icon.svg',
+  './favicon.ico',
   './pwa-192x192.png',
   './pwa-512x512.png',
   './apple-touch-icon.png',

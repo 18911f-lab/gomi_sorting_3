@@ -159,15 +159,54 @@ export interface GameSummary {
   newlyUnlockedCostumes: string[];
   newlyUnlockedTitles?: string[];
   highlights?: HighlightClip[];
+  dailySummary?: {
+    streakDays: number;
+    completedCount: number;
+    totalCount: number;
+    newlyCompletedLabels: string[];
+  };
+}
+
+export interface NextRankInfo {
+  nextRank: GameSummary['rank'] | null;
+  pointsNeeded: number;
+  progress: number;
+}
+
+function getRankThresholds(mode: GameMode): Array<{ rank: GameSummary['rank']; min: number }> {
+  const scale = mode === 'blitz' ? 0.85 : mode === 'practice' ? 0.7 : 1;
+  return [
+    { rank: 'C', min: 0 },
+    { rank: 'B', min: Math.round(900 * scale) },
+    { rank: 'A', min: Math.round(1800 * scale) },
+    { rank: 'S', min: Math.round(3000 * scale) },
+    { rank: 'S+', min: Math.round(4500 * scale) },
+  ];
 }
 
 export function calcRank(score: number, mode: GameMode): GameSummary['rank'] {
-  const scale = mode === 'blitz' ? 0.85 : mode === 'practice' ? 0.7 : 1;
-  if (score >= 4500 * scale) return 'S+';
-  if (score >= 3000 * scale) return 'S';
-  if (score >= 1800 * scale) return 'A';
-  if (score >= 900 * scale) return 'B';
+  const thresholds = getRankThresholds(mode);
+  for (let i = thresholds.length - 1; i >= 0; i--) {
+    if (score >= thresholds[i].min) return thresholds[i].rank;
+  }
   return 'C';
+}
+
+export function getNextRankInfo(score: number, mode: GameMode): NextRankInfo {
+  const thresholds = getRankThresholds(mode);
+  for (let i = 0; i < thresholds.length - 1; i++) {
+    const cur = thresholds[i];
+    const next = thresholds[i + 1];
+    if (score < next.min) {
+      const span = Math.max(1, next.min - cur.min);
+      return {
+        nextRank: next.rank,
+        pointsNeeded: Math.max(1, next.min - score),
+        progress: Math.max(0, Math.min(1, (score - cur.min) / span)),
+      };
+    }
+  }
+  return { nextRank: null, pointsNeeded: 0, progress: 1 };
 }
 
 export interface ProjectedPoint {
@@ -220,6 +259,7 @@ export interface HudSnapshot {
   dunking: boolean;
   movingHoops: boolean;
   muted: boolean;
+  bgmMuted: boolean;
   hasMoved: boolean;
   lastCallout: { id: number; text: string; color: string } | null;
   held: {

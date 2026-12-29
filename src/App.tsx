@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, HelpCircle, Hexagon, Package, Pause, Recycle, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Flame, HelpCircle, Hexagon, Music, Package, Pause, Recycle, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
 import { AssetReviewPage } from './components/AssetReviewPage';
 import { CatEditorModal, CatEditorTab } from './components/CatEditorModal';
+import { DailyMissionModal } from './components/DailyMissionModal';
 import { DancingCatModal } from './components/DancingCatModal';
 import { DojoCodexModal } from './components/DojoCodexModal';
-import { OnboardingModal } from './components/OnboardingModal';
-import { PauseOverlay, ResultOverlay, TitleOverlay } from './components/Overlays';
+import { COMMUNITY_LINKS, OnboardingModal } from './components/OnboardingModal';
+import { PauseOverlay, ResultOverlay, TitleOverlay, type TitleView } from './components/Overlays';
 import { PracticeQuizOverlay } from './components/PracticeQuizOverlay';
+import { ReportModal } from './components/ReportModal';
 import { RulerMeasureUI } from './components/RulerMeasureUI';
 import { ScreenFxLayer } from './components/ScreenFxLayer';
 import { SenNekoScrollModal } from './components/SenNekoScrollModal';
@@ -24,6 +26,7 @@ import {
   loadPlayerProgress,
   PlayerProgress,
 } from './game/catConfig';
+import { getDailyOverview } from './game/daily';
 import { TrashDunkEngine } from './game/engine';
 import { WA_DOOR_COLORS } from './game/practiceCorridor';
 import { readStorageFlag, readStorageString, STORAGE_KEYS, writeStorageFlag, writeStorageString } from './game/storage';
@@ -47,8 +50,13 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [dictOpen, setDictOpen] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportPresetItem, setReportPresetItem] = useState('');
+  const [titleView, setTitleView] = useState<TitleView>('home');
   const [dancingCatOpen, setDancingCatOpen] = useState(false);
   const [codexSummary, setCodexSummary] = useState(() => getCodexSummary());
+  const [dailyOverview, setDailyOverview] = useState(() => getDailyOverview());
   const [unlockToast, setUnlockToast] = useState<{ titles: string[]; seal: string } | null>(null);
   const [catEditorOpen, setCatEditorOpen] = useState(false);
   const [catEditorTab, setCatEditorTab] = useState<CatEditorTab>('preset');
@@ -106,6 +114,11 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     setDictOpen(false);
   }, []);
 
+  const openReport = useCallback((itemName?: string) => {
+    setReportPresetItem(itemName ?? '');
+    setReportOpen(true);
+  }, []);
+
   const handlePreviewCameraChange = useCallback((wide: boolean, hidden: boolean) => {
     engineRef.current?.setPreviewCamera(wide, hidden);
   }, []);
@@ -150,6 +163,16 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       setLastMatchMode(hudMode);
     }
   }, [hudMode]);
+
+  useEffect(() => {
+    if (hudPhase === 'title' || hudPhase === 'finished') {
+      setDailyOverview(getDailyOverview());
+    }
+    if (hudPhase === 'title') {
+      setTitleView('home');
+      setDailyOpen(false);
+    }
+  }, [hudPhase]);
 
   const hudPracticeKey =
     hud?.mode === 'practice' && hud.practiceStage === 'quiz' && hud.held
@@ -239,6 +262,8 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   const anyModalOpen =
     dictOpen ||
     codexOpen ||
+    dailyOpen ||
+    reportOpen ||
     catEditorOpen ||
     dancingCatOpen ||
     dojoScrollOpen ||
@@ -250,9 +275,37 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
   }, [anyModalOpen]);
 
   useEffect(() => {
-    if (!dictOpen && !codexOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
+    if (hudPhase !== 'title' || anyModalOpen) return;
+    const onTitleKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      const isText = Boolean(
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'),
+      );
+      if (isText) return;
+      if (titleView === 'modes' && e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setTitleView('home');
+      } else if (titleView === 'home' && !target?.closest('button') && (e.code === 'Enter' || e.code === 'Space')) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTitleView('modes');
+      }
+    };
+    window.addEventListener('keydown', onTitleKey, true);
+    return () => window.removeEventListener('keydown', onTitleKey, true);
+  }, [hudPhase, titleView, anyModalOpen]);
+
+  useEffect(() => {
+    if (!dictOpen && !codexOpen && !dailyOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.defaultPrevented) return;
+      if (reportOpen) {
+        e.preventDefault();
+        setReportOpen(false);
+        return;
+      }
       if (dancingCatOpen) {
         e.preventDefault();
         setDancingCatOpen(false);
@@ -262,6 +315,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       e.preventDefault();
       if (dictOpen) setDictOpen(false);
       else if (codexOpen) setCodexOpen(false);
+      else if (dailyOpen) setDailyOpen(false);
       else if (practiceTourOpen) {
         handleClosePracticeTour();
       } else if (onboardingMode !== 'closed') {
@@ -274,7 +328,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
     };
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
-  }, [dictOpen, codexOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
+  }, [dictOpen, codexOpen, dailyOpen, reportOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hud || hud.phase !== 'playing' || dojoScrollOpen || practiceTourOpen) return;
@@ -944,6 +998,19 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
 
             <button
               type="button"
+              onClick={() => engineRef.current?.toggleBgm()}
+              aria-label={hud.bgmMuted ? 'BGMをオンにする' : 'BGMをオフにする'}
+              title={hud.bgmMuted ? 'BGM OFF' : 'BGM ON'}
+              className={`w-10 h-10 rounded-lg border flex items-center justify-center cursor-pointer ${
+                isPractice
+                  ? 'bg-[#1a110d]/90 border-[#c89e4b]/50 hover:bg-[#2c1e16]'
+                  : 'bg-[#08131f]/88 border-white/15 hover:bg-slate-800'
+              } ${hud.bgmMuted || hud.muted ? 'text-slate-400 opacity-65' : 'text-amber-300'}`}
+            >
+              <Music className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => engineRef.current?.toggleMute()}
               aria-label={hud.muted ? '音声をオンにする' : '音声をミュートにする'}
               className={`w-10 h-10 rounded-lg border flex items-center justify-center cursor-pointer ${
@@ -970,17 +1037,32 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         </header>
       )}
 
-      {/* Subtle audio button on title screen top-right */}
+      {/* Subtle audio controls on title screen top-right */}
       {hud?.phase === 'title' && !catEditorOpen && (
-        <button
-          type="button"
-          onClick={() => engineRef.current?.toggleMute()}
-          aria-label={hud.muted ? '音声をオンにする' : '音声をミュートにする'}
-          className="fixed right-4 z-40 w-10 h-10 rounded-lg bg-[#08131f]/88 border border-white/15 text-white hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+        <div
+          className="fixed right-4 z-40 flex items-center gap-2"
           style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
         >
-          {hud.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-        </button>
+          <button
+            type="button"
+            onClick={() => engineRef.current?.toggleBgm()}
+            aria-label={hud.bgmMuted ? 'BGMをオンにする' : 'BGMをオフにする'}
+            title={hud.bgmMuted ? 'BGM OFF' : 'BGM ON'}
+            className={`w-10 h-10 rounded-lg bg-[#08131f]/88 border border-white/15 hover:bg-slate-800 flex items-center justify-center cursor-pointer ${
+              hud.bgmMuted || hud.muted ? 'text-slate-400 opacity-65' : 'text-amber-300'
+            }`}
+          >
+            <Music className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => engineRef.current?.toggleMute()}
+            aria-label={hud.muted ? '音声をオンにする' : '音声をミュートにする'}
+            className="w-10 h-10 rounded-lg bg-[#08131f]/88 border border-white/15 text-white hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+          >
+            {hud.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+        </div>
       )}
 
       {/* Bottom controls during gameplay (hidden while inside Practice 4-panel quiz room) */}
@@ -995,7 +1077,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
               textShadow: '0 1px 4px #000',
             }}
           >
-            WASD / 矢印 移動 · Shift / 2回押し ダッシュ · Space 拾う / ダンク · P 一時停止
+            WASD / 矢印 移動 · Shift ダッシュ · Space 拾う / ダンク · R リトライ · P 一時停止
           </div>
 
           {/* Stamina + Action buttons */}
@@ -1101,6 +1183,8 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         onboardingMode !== 'notice' &&
         onboardingMode !== 'profile' && (
         <TitleOverlay
+          view={titleView}
+          onChangeView={setTitleView}
           mode={hud.mode}
           matchMode={lastMatchMode}
           bestScore={hud.bestScore}
@@ -1141,6 +1225,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
             engineRef.current?.setPreviewMode(true);
           }}
           onOpenOnboarding={() => {
+            setTitleView('home');
             if (hud.mode === 'practice') {
               engineRef.current?.setMode(lastMatchMode);
             }
@@ -1148,6 +1233,12 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
           }}
           onOpenNotice={() => setOnboardingMode('notice')}
           onOpenDancingCat={() => setDancingCatOpen(true)}
+          onOpenDaily={() => {
+            setDailyOverview(getDailyOverview());
+            setDailyOpen(true);
+          }}
+          onOpenReport={() => openReport()}
+          daily={dailyOverview}
         />
       )}
 
@@ -1170,6 +1261,7 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
             writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
             setOnboardingMode('closed');
           }}
+          onOpenReport={() => openReport()}
         />
       )}
 
@@ -1291,6 +1383,13 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
         </div>
       )}
 
+      {dailyOpen && (
+        <DailyMissionModal
+          daily={dailyOverview}
+          onClose={() => setDailyOpen(false)}
+        />
+      )}
+
       {codexOpen && (
         <DojoCodexModal
           onClose={handleCloseCodex}
@@ -1301,10 +1400,20 @@ function GameApp({ onOpenAssetReview }: { onOpenAssetReview: () => void }) {
       {dictOpen && (
         <ShibuyaDictModal
           onClose={handleCloseDict}
+          onOpenReport={(itemName) => openReport(itemName)}
           onOpenAssetReview={() => {
             setDictOpen(false);
             onOpenAssetReview();
           }}
+        />
+      )}
+
+      {reportOpen && (
+        <ReportModal
+          initialItemName={reportPresetItem}
+          currentMode={hud?.mode}
+          externalFormUrl={COMMUNITY_LINKS.feedbackFormUrl || undefined}
+          onClose={() => setReportOpen(false)}
         />
       )}
 

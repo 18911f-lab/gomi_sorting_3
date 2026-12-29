@@ -1,0 +1,127 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable hardened primitives ---
+    function isValidId(id) {
+      return id is string
+        && id.size() > 0
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && (
+          // Sync with src/lib/firebase.ts -> ADMIN_EMAILS when adding 2-3 co-developers.
+          ('email' in request.auth.token && request.auth.token.email in [
+            'ktokmbk@gmail.com',
+            '18911f@gmail.com',
+            '17011f@gmail.com'
+          ])
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // Synchronized strictly with firebase-blueprint.json -> entities.Report
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'kind',
+          'itemName',
+          'message',
+          'env',
+          'status',
+          'createdAt',
+          'reporterUid'
+        ])
+        && data.keys().hasOnly([
+          'kind',
+          'itemName',
+          'message',
+          'env',
+          'status',
+          'createdAt',
+          'reporterUid'
+        ])
+        && data.kind is string
+        && data.kind in ['sorting', 'bug', 'idea']
+        && data.itemName is string
+        && data.itemName.size() <= 40
+        && data.message is string
+        && data.message.size() >= 4
+        && data.message.size() <= 600
+        && data.message.matches('[\\s\\S]*\\S[\\s\\S]*')
+        && data.env is string
+        && data.env.size() <= 300
+        && data.status is string
+        && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp
+        && data.reporterUid is string
+        && data.reporterUid.size() <= 128
+        && data.reporterUid.matches('^(|[a-zA-Z0-9_\\-]+)$');
+    }
+
+    function isValidReporterIdentity(data) {
+      return (data.reporterUid == '' && !isSignedIn())
+        || (isSignedIn() && data.reporterUid == request.auth.uid)
+        || (isSignedIn() && data.reporterUid == '');
+    }
+
+    // Admin allowlist — completely locked from client SDK access
+    match /admins/{adminId} {
+      allow read, write: if false;
+    }
+
+    // Player reports — append-only dropbox for players, moderated by verified admins
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin()
+        || (isSignedIn() && existing().reporterUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin()
+        || (isSignedIn() && existing().reporterUid == request.auth.uid);
+
+      allow create: if isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && isValidReporterIdentity(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().reporterUid == existing().reporterUid
+        && (
+          (
+            existing().status == 'open'
+            && incoming().status == 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+        );
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}

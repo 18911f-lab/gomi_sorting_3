@@ -8,6 +8,7 @@ import {
   Flame,
   Hexagon,
   MapPin,
+  MessageSquareWarning,
   Package,
   Recycle,
   Ruler,
@@ -25,6 +26,7 @@ import { TrashCardModal } from './TrashCardModal';
 interface ShibuyaDictModalProps {
   onClose: () => void;
   onOpenAssetReview?: () => void;
+  onOpenReport?: (itemName?: string) => void;
 }
 
 type FilterKey = 'all' | 'burn' | 'res' | 'nonburn' | 'bulky' | 'drop' | 'size30' | 'other';
@@ -138,7 +140,7 @@ function DictCategoryIcon({ kind }: { kind: CategoryStyle['icon'] }) {
   return <Ban className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />;
 }
 
-export function ShibuyaDictModal({ onClose, onOpenAssetReview }: ShibuyaDictModalProps) {
+export function ShibuyaDictModal({ onClose, onOpenAssetReview, onOpenReport }: ShibuyaDictModalProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
   const [sortBy, setSortBy] = useState<SortKey>('category');
@@ -242,6 +244,17 @@ export function ShibuyaDictModal({ onClose, onOpenAssetReview }: ShibuyaDictModa
               >
                 <Box className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">3Dレビュー</span>
+              </button>
+            )}
+            {onOpenReport && (
+              <button
+                type="button"
+                onClick={() => onOpenReport(selectedItem?.name)}
+                title="分別の誤りを報告"
+                className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-amber-400/30 text-xs font-bold text-amber-200 cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquareWarning className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                <span className="hidden sm:inline">報告</span>
               </button>
             )}
             <button

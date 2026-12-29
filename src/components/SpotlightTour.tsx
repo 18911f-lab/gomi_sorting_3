@@ -10,14 +10,15 @@ export interface SpotlightStep {
 
 export const HOME_SPOTLIGHT_STEPS: SpotlightStep[] = [
   {
-    selector: '[data-tour="modes"]',
-    title: '試合モードを選ぶ',
-    body: '2択の「スタンダード」、全221品目の4択「ハード」、60秒の「スピード」から選んでハイスコアを目指しましょう。',
+    selector: '[data-tour="start"]',
+    title: 'ここからスタート！',
+    body: '押すとモード選択画面に進み、「試合（スタンダード / ハード / スピード）」と「練習（障子道場）」から選べます。',
+    footnote: 'PC: WASD/矢印・Space・Shift・Rリトライ　／　スマホ: 画面ドラッグ・右ボタン',
   },
   {
-    selector: '[data-tour="practice"]',
-    title: '裏・分別障子道場へ',
-    body: 'この木札を押すとカードが裏返り、時間無制限の4択道場に入れます。道場の中にも専用の操作案内があります。',
+    selector: '[data-tour="daily"]',
+    title: 'デイリー目標と連続記録',
+    body: '毎日0時に更新される3つの目標と連続プレイ日数を確認できます。スキマ時間の挑戦にどうぞ！',
   },
   {
     selector: '[data-tour="cat"]',
@@ -25,15 +26,14 @@ export const HOME_SPOTLIGHT_STEPS: SpotlightStep[] = [
     body: '毛色・耳・しっぽ・衣装を着せ替えできます。実績を解放すると新しい衣装が増えていきます！',
   },
   {
-    selector: '[data-tour="links"]',
-    title: '図鑑と実績をチェック',
-    body: '「皆伝帳」で称号や達成記録、「品目一覧」で渋谷区の分別ルールや3Dモデルをいつでも確認できます。',
+    selector: '[data-tour="dict"]',
+    title: '分別図鑑（全221品目）',
+    body: '渋谷区の分別ルールや3Dモデルをいつでも検索・確認できます。迷った時の復習に便利です。',
   },
   {
-    selector: '[data-tour="start"]',
-    title: '準備OK！ダンクしよう',
-    body: 'ゴミに近づいてキャッチし、正しい色のゴールへ豪快にダンク！黄金ゴミは +5秒 & 得点2倍です。',
-    footnote: 'PC: WASD/矢印・Space・Shift　／　スマホ: 画面ドラッグ・右ボタン',
+    selector: '[data-tour="codex"]',
+    title: '皆伝帳（実績・称号）',
+    body: '累計ダンクや道場突破の記録でスタンプと称号が解放されます。お気に入りの称号を装備しましょう！',
   },
 ];
 

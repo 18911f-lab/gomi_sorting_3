@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ArcadeAudio } from './audio';
 import { recordMatchCodex, recordPracticeCodexStep } from './achievements';
+import { recordDailyMatch, recordDailyPracticeStep } from './daily';
 import { readStorageString, STORAGE_KEYS, writeStorageString } from './storage';
 import {
   CatConfig,
@@ -250,6 +251,7 @@ export class TrashDunkEngine {
   private squeakCooldown = 0;
   private dustTimer = 0;
   private hasMoved = false;
+  private finishedAt = 0;
   private summary: GameSummary | null = null;
   private webglError: string | null = null;
   private practiceStage: PracticeStage | null = null;
@@ -603,6 +605,14 @@ export class TrashDunkEngine {
       return;
     }
 
+    if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'finished') {
+        e.preventDefault();
+        this.startGame(this.mode);
+        return;
+      }
+    }
+
     // Mode switching with Left/Right arrows on title screen (front match side only)
     if (
       this.phase === 'title' &&
@@ -710,7 +720,9 @@ export class TrashDunkEngine {
         this.setPaused(false);
       } else if (this.phase === 'finished' && !fromButton) {
         e.preventDefault();
-        this.startGame(this.mode);
+        if (performance.now() - this.finishedAt >= 650) {
+          this.startGame(this.mode);
+        }
       } else if (this.phase === 'playing' && e.code === 'Space') {
         this.triggerAction();
       }
@@ -921,12 +933,14 @@ export class TrashDunkEngine {
       this.showBanner('TIP OFF!', 1.8);
       this.showCallout('TIP OFF!', '#fbbf24');
     }
+    this.syncBgmMood();
     this.emitHud();
   }
 
   public returnToTitle() {
     this.phase = 'title';
     this.dunk = null;
+    this.syncBgmMood();
     if (this.held) {
       this.cat.holdAnchor.remove(this.held.entity.visual.group);
       this.scene.remove(this.held.entity.shadow);
@@ -962,10 +976,12 @@ export class TrashDunkEngine {
       this.jx = 0;
       this.jy = 0;
       this.dashBtnHeld = false;
+      this.syncBgmMood();
       this.emitHud();
     } else if (this.phase === 'paused' && !paused) {
       this.phase = 'playing';
       this.lastTime = performance.now();
+      this.syncBgmMood();
       this.emitHud();
     }
   }
@@ -984,7 +1000,30 @@ export class TrashDunkEngine {
 
   public toggleMute() {
     this.audio.setMuted(!this.audio.muted);
+    this.syncBgmMood();
     this.emitHud();
+  }
+
+  public toggleBgm() {
+    this.audio.setBgmMuted(!this.audio.bgmMuted);
+    this.syncBgmMood();
+    this.emitHud();
+  }
+
+  private syncBgmMood() {
+    if (this.phase !== 'playing') {
+      this.audio.setBgmMood('off');
+      return;
+    }
+    if (this.mode === 'practice') {
+      this.audio.setBgmMood('dojo');
+    } else if (this.combo >= 5) {
+      this.audio.setBgmMood('fever');
+    } else if (this.timeLeft <= 15 && this.timeLeft > 0) {
+      this.audio.setBgmMood('urgent');
+    } else {
+      this.audio.setBgmMood('match');
+    }
   }
 
   public getCatConfig(): CatConfig {
@@ -1334,6 +1373,7 @@ export class TrashDunkEngine {
         room: this.practiceRoom,
         streak: this.combo,
       });
+      recordDailyPracticeStep();
       const pts = 100 * this.combo * (cur.gold ? 2 : 1);
       this.score += pts;
 
@@ -1996,7 +2036,9 @@ export class TrashDunkEngine {
 
   private finishGame() {
     this.phase = 'finished';
+    this.finishedAt = performance.now();
     this.dunk = null;
+    this.syncBgmMood();
     if (this.mode === 'practice') {
       this.audio.playDojoFinish();
       this.showBanner('稽古終了！', 3.0);
@@ -2051,6 +2093,15 @@ export class TrashDunkEngine {
       maxShojiRoom: this.mode === 'practice' ? this.practiceRoom : 0,
     }).map((a) => a.title);
 
+    const daily = recordDailyMatch({
+      isPractice: this.mode === 'practice',
+      burnOk: this.burnOkCount,
+      resOk: this.resOkCount,
+      okCount: this.okCount,
+      goldOk: this.goldenDunks,
+      maxCombo: this.maxCombo,
+    });
+
     const total = this.okCount + this.missCount;
     this.summary = {
       mode: this.mode,
@@ -2070,6 +2121,12 @@ export class TrashDunkEngine {
       newlyUnlockedCostumes: newlyUnlocked.map((id) => getCostumeOption(id).label),
       newlyUnlockedTitles,
       highlights: [...this.highlights].sort((a, b) => a.id - b.id),
+      dailySummary: {
+        streakDays: daily.overview.streakDays,
+        completedCount: daily.overview.completedCount,
+        totalCount: daily.overview.totalCount,
+        newlyCompletedLabels: daily.newlyCompletedLabels,
+      },
     };
     this.emitHud();
   }
@@ -3417,6 +3474,7 @@ export class TrashDunkEngine {
         ? this.practiceStage === 'pickup' && Boolean(this.near)
         : Boolean(this.held ? this.aim : this.near));
 
+    this.syncBgmMood();
     this.onHud({
       phase: this.phase,
       mode: this.mode,
@@ -3434,6 +3492,7 @@ export class TrashDunkEngine {
       dunking: Boolean(this.dunk),
       movingHoops,
       muted: this.audio.muted,
+      bgmMuted: this.audio.bgmMuted,
       hasMoved: this.hasMoved,
       lastCallout: this.lastCallout,
       held:

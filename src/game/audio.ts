@@ -4,19 +4,133 @@ import { readStorageFlag, STORAGE_KEYS, writeStorageFlag } from './storage';
 
 const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
+export type BgmMood = 'off' | 'match' | 'urgent' | 'fever' | 'dojo';
+
+const MATCH_BASS = [130.81, 0, 130.81, 146.83, 164.81, 0, 196.0, 174.61];
+const MATCH_LEAD = [523.25, 0, 659.25, 783.99, 659.25, 587.33, 523.25, 0];
+const FEVER_ARP = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1046.5, 783.99, 659.25];
+const DOJO_SCALE = [293.66, 0, 329.63, 440.0, 0, 392.0, 329.63, 293.66];
+
 export class ArcadeAudio {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+  private bgmMood: BgmMood = 'off';
   public muted = false;
+  public bgmMuted = false;
 
   constructor() {
     this.muted = readStorageFlag(STORAGE_KEYS.muted, false);
+    this.bgmMuted = readStorageFlag(STORAGE_KEYS.bgmMuted, false);
   }
 
   public setMuted(muted: boolean) {
     this.muted = muted;
     writeStorageFlag(STORAGE_KEYS.muted, muted);
-    if (!muted) this.unlock();
+    if (!muted) {
+      this.unlock();
+      this.syncBgmTimer();
+    } else {
+      this.stopBgmTimer();
+    }
+  }
+
+  public setBgmMuted(muted: boolean) {
+    this.bgmMuted = muted;
+    writeStorageFlag(STORAGE_KEYS.bgmMuted, muted);
+    if (!muted) {
+      this.unlock();
+      this.syncBgmTimer();
+    } else {
+      this.stopBgmTimer();
+    }
+  }
+
+  public setBgmMood(mood: BgmMood) {
+    if (this.bgmMood === mood) return;
+    this.bgmMood = mood;
+    this.bgmStep = 0;
+    this.syncBgmTimer();
+  }
+
+  private getBgmIntervalMs(mood: BgmMood): number {
+    switch (mood) {
+      case 'fever':
+        return 200; // 150 BPM eighth-notes
+      case 'urgent':
+        return 208; // 144 BPM eighth-notes
+      case 'match':
+        return 242; // 124 BPM eighth-notes
+      case 'dojo':
+        return 340; // ~88 BPM calm traditional cadence
+      default:
+        return 0;
+    }
+  }
+
+  private stopBgmTimer() {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  private syncBgmTimer() {
+    this.stopBgmTimer();
+    if (this.muted || this.bgmMuted || this.bgmMood === 'off') return;
+    const ms = this.getBgmIntervalMs(this.bgmMood);
+    if (ms <= 0) return;
+    this.bgmTimer = window.setInterval(() => this.playBgmStep(), ms);
+  }
+
+  private playBgmStep() {
+    if (this.muted || this.bgmMuted || this.bgmMood === 'off') return;
+    if (!this.ready()) return;
+    const step = this.bgmStep++ % 8;
+
+    if (this.bgmMood === 'dojo') {
+      const n = DOJO_SCALE[step];
+      if (n > 0) {
+        this.tone(n, n * 0.996, 0.28, 'triangle', 0.022);
+      }
+      if (step === 0) {
+        this.tone(146.83, 146.83, 0.45, 'sine', 0.02);
+      }
+      if (step === 4) {
+        this.noiseBurst(0.035, 1600, 900, 0.012);
+      }
+      return;
+    }
+
+    const bass = MATCH_BASS[step];
+    if (bass > 0) {
+      const bassFreq = this.bgmMood === 'urgent' ? bass * 1.122 : bass;
+      this.tone(bassFreq, bassFreq * 0.99, 0.16, 'triangle', this.bgmMood === 'fever' ? 0.034 : 0.026);
+    }
+
+    if (this.bgmMood === 'fever') {
+      const arp = FEVER_ARP[step];
+      this.tone(arp, arp * 1.01, 0.12, 'square', 0.014);
+      if (step % 2 === 0) {
+        this.tone(110, 48, 0.11, 'sine', 0.036);
+      } else {
+        this.noiseBurst(0.04, 4200, 2600, 0.015);
+      }
+      return;
+    }
+
+    const lead = MATCH_LEAD[step];
+    if (lead > 0) {
+      const leadFreq = this.bgmMood === 'urgent' ? lead * 1.122 : lead;
+      this.tone(leadFreq, leadFreq, 0.13, 'sine', 0.018);
+    }
+    if (step % 2 === 1) {
+      this.noiseBurst(0.035, 3800, 2200, 0.01);
+    }
+    if (this.bgmMood === 'urgent' && step % 4 === 2) {
+      this.tone(160, 72, 0.09, 'triangle', 0.024);
+    }
   }
 
   public unlock() {
@@ -235,6 +349,7 @@ export class ArcadeAudio {
   }
 
   public dispose() {
+    this.stopBgmTimer();
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

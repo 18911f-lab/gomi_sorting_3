@@ -20,6 +20,7 @@ interface OnboardingModalProps {
   onSelectCatPreset: (cfg: CatConfig) => void;
   onStartTour: () => void;
   onSkip: () => void;
+  onOpenReport?: () => void;
 }
 
 function hexCss(hex: number): string {
@@ -35,6 +36,7 @@ export function OnboardingModal({
   onSelectCatPreset,
   onStartTour,
   onSkip,
+  onOpenReport,
 }: OnboardingModalProps) {
   const [draftName, setDraftName] = useState(playerName);
   const hasLinks = Boolean(COMMUNITY_LINKS.twitterUrl || COMMUNITY_LINKS.feedbackFormUrl);
@@ -97,8 +99,8 @@ export function OnboardingModal({
               <p className="text-slate-200">
                 分別ルールや表記にミスがあれば、Twitter（X）にリプを飛ばすか、報告フォームで教えてもらえるととても助かります！
               </p>
-              <p className="text-xs text-slate-300 pt-1 border-t border-white/10">
-                最新の正確な分別方法は、渋谷区の公式情報をご確認ください。
+              <p className="text-xs text-slate-300 pt-1.5 border-t border-white/10 leading-relaxed">
+                最新の正確な分別方法は渋谷区の公式情報をご確認ください。ゲーム記録はお使いの端末内に保存され、送信した報告は個人情報を収集せずにFirebaseへ保存されます（作者・共同開発者のみ閲覧可能）。
               </p>
             </div>
 
@@ -127,6 +129,17 @@ export function OnboardingModal({
                   </a>
                 )}
               </div>
+            )}
+
+            {onOpenReport && (
+              <button
+                type="button"
+                onClick={onOpenReport}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer transition"
+              >
+                <MessageSquareWarning className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                <span>報告フォームを開く（分別ミス・不具合）</span>
+              </button>
             )}
 
             <button

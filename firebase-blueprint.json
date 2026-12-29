@@ -1,0 +1,77 @@
+{
+  "entities": {
+    "Report": {
+      "title": "Report",
+      "description": "Player-submitted feedback for sorting errors, bugs, or feature ideas (no PII stored).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["sorting", "bug", "idea"],
+          "description": "Category of the report."
+        },
+        "itemName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional trash item name related to the report."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 600,
+          "description": "Main body of the player report."
+        },
+        "env": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional viewport, mode, and user-agent context."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "description": "Moderation lifecycle state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was created."
+        },
+        "reporterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "Authenticated submitter UID, or empty string for guest reports."
+        }
+      },
+      "required": ["kind", "itemName", "message", "env", "status", "createdAt", "reporterUid"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Server-managed administrator grant document (read/write locked from clients).",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role identifier."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["role", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Append-only public report dropbox; only admins (or the signed-in submitter for their own docs) can read. Only admins can resolve or delete."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Console-managed admin role allowlist; completely locked from client reads and writes."
+    }
+  }
+}

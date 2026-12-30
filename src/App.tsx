@@ -12,6 +12,9 @@ import { COMMUNITY_LINKS } from './game/communityLinks';
 const AssetReviewPage = lazy(() =>
   import('./components/AssetReviewPage').then((m) => ({ default: m.AssetReviewPage })),
 );
+const BgmKeyPreviewPage = lazy(() =>
+  import('./components/BgmKeyPreviewPage').then((m) => ({ default: m.BgmKeyPreviewPage })),
+);
 const CatEditorModal = lazy(() =>
   import('./components/CatEditorModal').then((m) => ({ default: m.CatEditorModal })),
 );
@@ -1610,6 +1613,11 @@ function isAssetReviewUrl(): boolean {
   return new URLSearchParams(window.location.search).get('view') === 'assets';
 }
 
+function isBgmPreviewUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('view') === 'bgm';
+}
+
 function isOgpCaptureUrl(): boolean {
   if (typeof window === 'undefined') return false;
   const search = new URLSearchParams(window.location.search);
@@ -1620,11 +1628,13 @@ function isOgpCaptureUrl(): boolean {
 
 export default function App() {
   const [reviewOpen, setReviewOpen] = useState<boolean>(() => isAssetReviewUrl());
+  const [bgmPreviewOpen, setBgmPreviewOpen] = useState<boolean>(() => isBgmPreviewUrl());
   const [ogpMode, setOgpMode] = useState<boolean>(() => isOgpCaptureUrl());
 
   useEffect(() => {
     const syncFromUrl = () => {
       setReviewOpen(isAssetReviewUrl());
+      setBgmPreviewOpen(isBgmPreviewUrl());
       setOgpMode(isOgpCaptureUrl());
     };
     window.addEventListener('popstate', syncFromUrl);
@@ -1668,6 +1678,28 @@ export default function App() {
     setReviewOpen(false);
   }, []);
 
+  const closeBgmPreview = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      window.history.replaceState({}, '', url.toString());
+    }
+    setBgmPreviewOpen(false);
+  }, []);
+
+  if (bgmPreviewOpen) {
+    return (
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 flex items-center justify-center bg-[#08111a] text-slate-300 text-sm font-bold">
+            BGMキー聴き比べを読み込み中...
+          </div>
+        }
+      >
+        <BgmKeyPreviewPage onExit={closeBgmPreview} />
+      </Suspense>
+    );
+  }
   if (reviewOpen) {
     return (
       <Suspense

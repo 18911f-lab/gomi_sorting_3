@@ -81,9 +81,42 @@ service cloud.firestore {
     }
 
     function isValidReporterIdentity(data) {
-      return (data.reporterUid == '' && !isSignedIn())
-        || (isSignedIn() && data.reporterUid == request.auth.uid)
-        || (isSignedIn() && data.reporterUid == '');
+      return (!isSignedIn() && data.reporterUid == '')
+        || (isSignedIn() && data.reporterUid == request.auth.uid);
+    }
+
+    // Synchronized strictly with src/game/types.ts -> getRankThresholds(mode)
+    function isValidScoreRank(data) {
+      return (
+          data.mode in ['standard', 'hard']
+          && (
+            (data.score >= 4500 && data.rank == 'S+')
+            || (data.score >= 3000 && data.score < 4500 && data.rank == 'S')
+            || (data.score >= 1800 && data.score < 3000 && data.rank == 'A')
+            || (data.score >= 900 && data.score < 1800 && data.rank == 'B')
+            || (data.score >= 0 && data.score < 900 && data.rank == 'C')
+          )
+        )
+        || (
+          data.mode == 'daily'
+          && (
+            (data.score >= 4275 && data.rank == 'S+')
+            || (data.score >= 2850 && data.score < 4275 && data.rank == 'S')
+            || (data.score >= 1710 && data.score < 2850 && data.rank == 'A')
+            || (data.score >= 855 && data.score < 1710 && data.rank == 'B')
+            || (data.score >= 0 && data.score < 855 && data.rank == 'C')
+          )
+        )
+        || (
+          data.mode == 'blitz'
+          && (
+            (data.score >= 3825 && data.rank == 'S+')
+            || (data.score >= 2550 && data.score < 3825 && data.rank == 'S')
+            || (data.score >= 1530 && data.score < 2550 && data.rank == 'A')
+            || (data.score >= 765 && data.score < 1530 && data.rank == 'B')
+            || (data.score >= 0 && data.score < 765 && data.rank == 'C')
+          )
+        );
     }
 
     // Synchronized strictly with firebase-blueprint.json -> entities.Score
@@ -126,12 +159,14 @@ service cloud.firestore {
         && data.score <= 50000
         && data.rank is string
         && data.rank in ['S+', 'S', 'A', 'B', 'C']
+        && isValidScoreRank(data)
         && data.maxCombo is int
         && data.maxCombo >= 0
         && data.maxCombo <= 200
         && data.accuracy is int
         && data.accuracy >= 0
         && data.accuracy <= 100
+        && !(data.score == 0 && data.maxCombo > 0)
         && data.catPresetId is string
         && data.catPresetId.size() <= 24
         && data.catPresetId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -142,9 +177,8 @@ service cloud.firestore {
     }
 
     function isValidScoreOwner(data) {
-      return (data.ownerUid == '' && !isSignedIn())
-        || (isSignedIn() && data.ownerUid == request.auth.uid)
-        || (isSignedIn() && data.ownerUid == '');
+      return (!isSignedIn() && data.ownerUid == '')
+        || (isSignedIn() && data.ownerUid == request.auth.uid);
     }
 
     // Admin allowlist — completely locked from client SDK access

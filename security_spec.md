@@ -35,5 +35,8 @@
 ## 4. Leaderboard (`/scores/{scoreId}`) Invariants
 - No PII stored (display nickname, mode, YYYY-MM-DD dateKey, score, rank, maxCombo, accuracy, catPresetId, ownerUid, server createdAt).
 - Scores are strictly immutable (`allow update: if false;`) and bounded (`0 <= score <= 50000`, `0 <= maxCombo <= 200`, `0 <= accuracy <= 100`, `1 <= playerName <= 16` non-whitespace).
+- `rank` must match the exact threshold table in `src/game/types.ts -> getRankThresholds(mode)` for the submitted `mode` and `score` (`isValidScoreRank`).
+- Zero-score submissions cannot report `maxCombo > 0`.
+- Signed-in users must attribute `ownerUid == request.auth.uid` (and `reporterUid == request.auth.uid` on `/reports`); guests must send empty strings (`''`).
 - Public `list` rules explicitly validate `resource.data.mode in ['standard', 'hard', 'blitz', 'daily']`.
 - Only verified admins can `delete` entries.

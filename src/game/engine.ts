@@ -565,11 +565,18 @@ export class TrashDunkEngine {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    window.addEventListener('pointerdown', this.handleFirstGesture, { passive: true });
     if (this.renderer?.domElement) {
       this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
       this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     }
   }
+
+  private handleFirstGesture = () => {
+    if (this.disposed || this.ogpMode) return;
+    this.audio.unlock();
+    this.syncBgmMood();
+  };
 
   private handleVisibilityChange = () => {
     if (document.visibilityState === 'hidden' && this.phase === 'playing') {
@@ -1128,6 +1135,22 @@ export class TrashDunkEngine {
     this.audio.setBgmMuted(!this.audio.bgmMuted);
     this.syncBgmMood();
     this.emitHud();
+  }
+
+  public playUiHover() {
+    this.audio.playUiHover();
+  }
+
+  public playUiSelect() {
+    this.audio.playUiSelect();
+  }
+
+  public playUiBack() {
+    this.audio.playUiBack();
+  }
+
+  public playUiFlip() {
+    this.audio.playUiFlip();
   }
 
   public toggleAutoPickup() {
@@ -1947,7 +1970,7 @@ export class TrashDunkEngine {
     const src = this.renderer?.domElement;
     if (!src || src.width < 16 || src.height < 16) return;
     try {
-      const targetW = 480;
+      const targetW = Math.min(src.width, 960);
       const targetH = Math.max(180, Math.round((src.height / src.width) * targetW));
       if (!this.highlightRingCanvas) {
         this.highlightRingCanvas = document.createElement('canvas');
@@ -1959,8 +1982,10 @@ export class TrashDunkEngine {
       }
       const ctx = c.getContext('2d');
       if (!ctx) return;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src, 0, 0, targetW, targetH);
-      const frameUrl = c.toDataURL('image/jpeg', 0.6);
+      const frameUrl = c.toDataURL('image/jpeg', 0.84);
       if (!frameUrl || frameUrl.length < 800) return;
 
       this.highlightRing.push(frameUrl);
@@ -1988,7 +2013,7 @@ export class TrashDunkEngine {
     const src = this.renderer?.domElement;
     if (!src || src.width < 16 || src.height < 16) return;
     try {
-      const targetW = 640;
+      const targetW = Math.min(src.width, 1280);
       const targetH = Math.max(240, Math.round((src.height / src.width) * targetW));
       if (!this.highlightCaptureCanvas) {
         this.highlightCaptureCanvas = document.createElement('canvas');
@@ -2000,8 +2025,10 @@ export class TrashDunkEngine {
       }
       const ctx = c.getContext('2d');
       if (!ctx) return;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src, 0, 0, targetW, targetH);
-      const dataUrl = c.toDataURL('image/jpeg', 0.78);
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
       if (!dataUrl || dataUrl.length < 1000) return;
 
       const preFrames = this.isSoftwareGl ? [] : [...this.highlightRing];
@@ -3885,6 +3912,7 @@ export class TrashDunkEngine {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    window.removeEventListener('pointerdown', this.handleFirstGesture);
     if (this.renderer?.domElement) {
       this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);

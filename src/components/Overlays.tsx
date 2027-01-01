@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Film, Flag, Flame, HelpCircle, Image as ImageIcon, Info, Loader2, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Sparkles, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Flag, Flame, HelpCircle, Info, Loader2, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Sparkles, Trophy } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { type DailyOverview, formatDailyDateShort, getDailyStagePair } from '../game/daily';
-import {
-  downloadBlob,
-  exportHighlightOgpPng,
-  exportHighlightSlowMoVideo,
-  pickSupportedVideoMimeType,
-} from '../game/highlightVideo';
 import { syncCodexFromLeaderboard } from '../game/achievements';
 import { getCostumeOption, recordLeaderboardPostProgress } from '../game/catConfig';
 import {
@@ -15,8 +9,7 @@ import {
   isScoreMode,
   SCORE_NAME_MAX_LEN,
   type ScoreMode,
-  submitLeaderboardScore,
-} from '../game/leaderboardDb';
+} from '../game/scoreMeta';
 import {
   buildShareText,
   buildTwitterIntentUrl,
@@ -202,6 +195,7 @@ export function TitleOverlay({
       {view === 'modes' && (
         <button
           type="button"
+          data-sfx="back"
           onClick={() => onChangeView('home')}
           className="fixed left-4 z-40 pointer-events-auto inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg bg-[#08131f]/88 hover:bg-slate-800 border border-white/15 text-sm font-bold text-white cursor-pointer shadow-lg transition-colors"
           style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
@@ -306,6 +300,7 @@ export function TitleOverlay({
           <div className="relative h-12 flex items-center justify-end pr-1 sm:pr-2 mb-1 z-20 pointer-events-none">
             <button
               data-tour="practice"
+              data-sfx="flip"
               type="button"
               aria-hidden={isDojoSide}
               aria-label="裏・分別障子道場へ切り替える"
@@ -383,6 +378,7 @@ export function TitleOverlay({
 
             <button
               type="button"
+              data-sfx="flip"
               aria-hidden={!isDojoSide}
               tabIndex={isDojoSide ? 0 : -1}
               onClick={onFlipToMatch}
@@ -556,6 +552,7 @@ export function TitleOverlay({
                 <div className="flex flex-col gap-2">
                   <button
                     type="button"
+                    data-sfx="none"
                     tabIndex={isDojoSide ? -1 : 0}
                     onClick={onStart}
                     className="w-full py-3.5 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-0.5 text-slate-950 font-black text-lg tracking-wide flex items-center justify-center gap-2 shadow-[0_5px_0_#92400e] transition-all cursor-pointer whitespace-nowrap"
@@ -885,14 +882,9 @@ export function ResultOverlay({
 }: ResultOverlayProps) {
   const [copied, setCopied] = useState(false);
   const [cardStatus, setCardStatus] = useState<'idle' | 'generating' | 'saved' | 'shared' | 'error'>('idle');
-  const [videoStatus, setVideoStatus] = useState<'idle' | 'exporting' | 'saved' | 'error'>('idle');
-  const [videoProgress, setVideoProgress] = useState(0);
-  const [ogpStatus, setOgpStatus] = useState<'idle' | 'exporting' | 'saved' | 'error'>('idle');
-  const [exportError, setExportError] = useState('');
   const highlights = summary.highlights ?? [];
   const hasHighlights = highlights.length > 0;
   const hasSlowMoFrames = highlights.some((h) => (h.frames?.length ?? 0) > 1);
-  const videoSupported = useMemo(() => pickSupportedVideoMimeType() !== null, []);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [hideCard, setHideCard] = useState(false);
   const [rankName, setRankName] = useState((playerName?.trim() || catName || 'ねこ選手').slice(0, SCORE_NAME_MAX_LEN));
@@ -906,10 +898,6 @@ export function ResultOverlay({
   useEffect(() => {
     setHighlightIdx(0);
     setHideCard(false);
-    setVideoStatus('idle');
-    setVideoProgress(0);
-    setOgpStatus('idle');
-    setExportError('');
     setRankSubmitState('idle');
     setRankResultPos(null);
     setRankError('');
@@ -939,6 +927,7 @@ export function ResultOverlay({
     try {
       onUpdatePlayerName?.(trimmed);
       const dateKey = getJstTodayDateKey();
+      const { submitLeaderboardScore } = await import('../game/leaderboardDb');
       const res = await submitLeaderboardScore({
         mode: summary.mode,
         playerName: trimmed,
@@ -1055,59 +1044,6 @@ export function ResultOverlay({
     }
   };
 
-  const handleExportVideo = async () => {
-    if (!hasHighlights || videoStatus === 'exporting') return;
-    setVideoStatus('exporting');
-    setVideoProgress(0);
-    setExportError('');
-    try {
-      const { blob, ext } = await exportHighlightSlowMoVideo(
-        highlights,
-        {
-          title: '分別ダンク DX',
-          score: summary.score,
-          rank: summary.rank,
-          modeLabel: MODE_CONFIGS[summary.mode].label,
-        },
-        (ratio) => setVideoProgress(Math.round(ratio * 100)),
-      );
-      downloadBlob(blob, `bunbetsu-dunk-slowmo-${summary.mode}-${summary.score}.${ext}`);
-      setVideoStatus('saved');
-      window.setTimeout(() => setVideoStatus('idle'), 2600);
-    } catch (err) {
-      setVideoStatus('error');
-      setExportError(err instanceof Error ? err.message : '動画の書き出しに失敗しました');
-      window.setTimeout(() => {
-        setVideoStatus('idle');
-        setExportError('');
-      }, 3200);
-    }
-  };
-
-  const handleExportOgp = async () => {
-    if (!activeHighlight || ogpStatus === 'exporting') return;
-    setOgpStatus('exporting');
-    setExportError('');
-    try {
-      const blob = await exportHighlightOgpPng(activeHighlight, {
-        title: '分別ダンク DX',
-        score: summary.score,
-        rank: summary.rank,
-        modeLabel: MODE_CONFIGS[summary.mode].label,
-      });
-      downloadBlob(blob, `bunbetsu-dunk-ogp-${summary.mode}-${summary.score}.png`);
-      setOgpStatus('saved');
-      window.setTimeout(() => setOgpStatus('idle'), 2400);
-    } catch (err) {
-      setOgpStatus('error');
-      setExportError(err instanceof Error ? err.message : 'OGP画像の書き出しに失敗しました');
-      window.setTimeout(() => {
-        setOgpStatus('idle');
-        setExportError('');
-      }, 3200);
-    }
-  };
-
   const rankColor =
     summary.rank === 'S+' || summary.rank === 'S'
       ? 'text-amber-300'
@@ -1162,50 +1098,6 @@ export function ResultOverlay({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
-            {videoSupported && (
-              <button
-                type="button"
-                onClick={() => void handleExportVideo()}
-                disabled={videoStatus === 'exporting'}
-                title="スローモーション動画(1280×720)を書き出し"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap shadow-lg disabled:opacity-75 transition-colors"
-              >
-                {videoStatus === 'exporting' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-                ) : videoStatus === 'saved' ? (
-                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span className="tabular-nums">
-                  {videoStatus === 'exporting'
-                    ? `動画生成 ${videoProgress}%`
-                    : videoStatus === 'saved'
-                      ? '動画保存済'
-                      : videoStatus === 'error'
-                        ? '失敗'
-                        : 'スロモ動画'}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void handleExportOgp()}
-              disabled={ogpStatus === 'exporting'}
-              title="表示中フレームをOGP用PNG(1200×630)で書き出し"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/25 text-white text-xs font-bold cursor-pointer whitespace-nowrap shadow-lg disabled:opacity-70 transition-colors"
-            >
-              {ogpStatus === 'exporting' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-              ) : ogpStatus === 'saved' ? (
-                <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-              ) : (
-                <ImageIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
-              )}
-              <span>{ogpStatus === 'saved' ? 'PNG保存済' : 'OGP静止画'}</span>
-            </button>
-
             <button
               type="button"
               onClick={() => setHideCard((v) => !v)}
@@ -1224,14 +1116,6 @@ export function ResultOverlay({
               )}
             </button>
           </div>
-
-          {exportError && (
-            <div className="w-full text-right text-[11px] font-bold text-rose-200">
-              <span className="inline-block px-2.5 py-1 rounded-md bg-rose-950/90 border border-rose-400/50">
-                {exportError}
-              </span>
-            </div>
-          )}
         </div>
       )}
 
@@ -1545,51 +1429,6 @@ export function ResultOverlay({
           </button>
         </div>
 
-        {hasHighlights && (videoSupported || activeHighlight) && (
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            {videoSupported && (
-              <button
-                type="button"
-                onClick={() => void handleExportVideo()}
-                disabled={videoStatus === 'exporting'}
-                className="py-2 px-3 rounded-xl bg-amber-400/18 hover:bg-amber-400/28 border border-amber-300/45 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65 transition-colors"
-              >
-                {videoStatus === 'exporting' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-                ) : videoStatus === 'saved' ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span className="tabular-nums">
-                  {videoStatus === 'exporting'
-                    ? `動画生成 ${videoProgress}%`
-                    : videoStatus === 'saved'
-                      ? 'スロモ保存済'
-                      : 'スロモ動画保存'}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void handleExportOgp()}
-              disabled={ogpStatus === 'exporting'}
-              className={`py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-slate-100 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65 transition-colors ${
-                videoSupported ? '' : 'col-span-2'
-              }`}
-            >
-              {ogpStatus === 'exporting' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-              ) : ogpStatus === 'saved' ? (
-                <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-              ) : (
-                <ImageIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
-              )}
-              <span>{ogpStatus === 'saved' ? 'OGP保存済' : 'OGP静止画(1200×630)'}</span>
-            </button>
-          </div>
-        )}
-
         {/* Tutorial completion / skip transition card -> Shoji Dojo guide */}
         {summary.isTutorial && (
           <div className="mb-3 rounded-xl border border-[#e5c46c]/70 bg-[#2a1b14]/92 p-3.5 space-y-2">
@@ -1645,7 +1484,9 @@ export function ResultOverlay({
                   <div className="text-xs font-bold text-emerald-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5">
                       <Check className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                      ランキング登録完了！（現在 {rankResultPos}位）
+                      {rankResultPos > 0
+                        ? `ランキング登録完了！（現在 ${rankResultPos}位）`
+                        : 'ランキング登録完了！'}
                     </span>
                     {rankBeatPb && (
                       <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-400/20 border border-emerald-300/40 text-emerald-200">

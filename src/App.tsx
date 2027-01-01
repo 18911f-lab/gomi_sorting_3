@@ -56,7 +56,7 @@ import {
 } from './game/catConfig';
 import { getDailyOverview } from './game/daily';
 import { TrashDunkEngine } from './game/engine';
-import type { ScoreMode } from './game/leaderboardDb';
+import type { ScoreMode } from './game/scoreMeta';
 import { WA_DOOR_COLORS } from './game/practiceCorridor';
 import { getRevengeCount } from './game/revenge';
 import { readStorageFlag, readStorageString, STORAGE_KEYS, writeStorageFlag, writeStorageString } from './game/storage';
@@ -341,6 +341,50 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
     window.addEventListener('keydown', onTitleKey, true);
     return () => window.removeEventListener('keydown', onTitleKey, true);
   }, [hudPhase, titleView, anyModalOpen]);
+
+  // Tactile DS-style UI button SFX across the silent home screen & menus
+  useEffect(() => {
+    let lastHoverAt = 0;
+    let lastHoveredBtn: Element | null = null;
+    const onPointerOver = (e: PointerEvent) => {
+      if (hudPhase === 'playing' || e.pointerType !== 'mouse') return;
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button');
+      if (!btn || btn.disabled || btn.getAttribute('data-sfx') === 'none') {
+        lastHoveredBtn = null;
+        return;
+      }
+      if (btn === lastHoveredBtn) return;
+      lastHoveredBtn = btn;
+      const now = performance.now();
+      if (now - lastHoverAt < 65) return;
+      lastHoverAt = now;
+      engineRef.current?.playUiHover();
+    };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button');
+      if (!btn || btn.disabled) return;
+      const sfx = btn.getAttribute('data-sfx');
+      if (sfx === 'none') return;
+      if (sfx === 'flip') {
+        engineRef.current?.playUiFlip();
+        return;
+      }
+      const label = `${btn.getAttribute('aria-label') ?? ''} ${btn.textContent ?? ''}`;
+      if (sfx === 'back' || /閉じる|戻る|キャンセル/.test(label)) {
+        engineRef.current?.playUiBack();
+        return;
+      }
+      engineRef.current?.playUiSelect();
+    };
+    document.addEventListener('pointerover', onPointerOver, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('pointerover', onPointerOver, true);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [hudPhase]);
 
   useEffect(() => {
     if (!dictOpen && !codexOpen && !dailyOpen && !leaderboardOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
@@ -1063,6 +1107,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
             </button>
             <button
               type="button"
+              data-sfx="none"
               onClick={() => engineRef.current?.toggleMute()}
               aria-label={hud.muted ? '音声をオンにする' : '音声をミュートにする'}
               className={`w-10 h-10 rounded-lg border flex items-center justify-center cursor-pointer ${
@@ -1117,6 +1162,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
           </button>
           <button
             type="button"
+            data-sfx="none"
             onClick={() => engineRef.current?.toggleMute()}
             aria-label={hud.muted ? '音声をオンにする' : '音声をミュートにする'}
             className="w-10 h-10 rounded-lg bg-[#08131f]/88 border border-white/15 text-white hover:bg-slate-800 flex items-center justify-center cursor-pointer"

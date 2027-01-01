@@ -10,7 +10,29 @@ import { readStorageFlag, STORAGE_KEYS, writeStorageFlag } from './storage';
 
 const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
-export type BgmMood = 'off' | 'match' | 'urgent' | 'fever' | 'dojo';
+export type BgmMood = 'off' | 'title' | 'match' | 'urgent' | 'fever' | 'dojo';
+export type TitleVibe = 'classic' | 'nostalgic' | 'bright' | 'chill';
+
+export function getTitleVibeDefaults(vibe: TitleVibe): { bpm: number; transpose: number; swing: number } {
+  switch (vibe) {
+    case 'nostalgic':
+      return { bpm: 120, transpose: 0, swing: 0.05 }; // F# minor / wistful reharmonization
+    case 'bright':
+      return { bpm: 125, transpose: 3, swing: 0.05 }; // C major lift (+3 from A) & brighter tempo
+    case 'chill':
+      return { bpm: 104, transpose: 0, swing: 0.14 }; // Laid-back jazzy A-major lobby bounce
+    default:
+      return { bpm: 120, transpose: 0, swing: 0.05 }; // A major classic lobby (user demo!)
+  }
+}
+
+function getTitleSwingOffset(step: number, stepDur: number, swing: number): number {
+  if (swing <= 0) return 0;
+  // Blend odd-16th swing with a gentle hint of 8th-note lilt for a natural DS bounce
+  if (step % 2 === 1) return stepDur * swing;
+  if (step % 4 === 2) return stepDur * (swing * 0.25);
+  return 0;
+}
 
 const midiToHz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -164,6 +186,242 @@ const DOJO_KOTO: readonly (readonly number[])[] = [
   [60, 0, 64, 0, 67, 0, 69, 0, 74, 0, 72, 0, 69, 0, 64, 0],
 ];
 
+// 24-bar bright, nostalgic DS life-sim lobby theme in A major (120 BPM).
+// Based on the user's MIDI demo: A -> G -> D -> Dm (borrowed bVII & minor iv!),
+// silky Main B (Dmaj7 -> C#m7 -> Bm7 -> Amaj7 -> Bm7 -> C#m7 -> Dmaj7 -> E9sus4),
+// and sparkling outro turnaround (Dmaj7 -> E7 -> C#m7/C#dim7 -> Bm7/E7/B).
+type TitleBassPattern = 'walk' | 'hop' | 'sync' | 'drive';
+
+interface TitleBar {
+  bass: number; // MIDI root in B1–A2 (35–45)
+  chord: readonly number[]; // Warm mid-register 3–4 note voicing (220–900 Hz body)
+  fifth?: number; // Secondary bass note (5th)
+  step12Bass?: number; // Optional octave lift on step 12 (e.g. bars 22–23)
+  pickup?: number;
+  altBass?: number; // Optional half-bar bass change
+  altChord?: readonly number[]; // Optional half-bar chord change (step >= 8)
+  bassPattern: TitleBassPattern;
+  stopFrom?: number; // Full-band silence from this 16th step to end of bar ("スッ…!")
+  section: 'intro' | 'mainA' | 'mainB' | 'outro';
+}
+
+const TITLE_BARS: readonly TitleBar[] = [
+  // Intro (bars 0–3): A -> G -> D -> Dm (smooth turnaround into Main A, no hard stop!)
+  { bass: 45, chord: [52, 57, 61], fifth: 40, bassPattern: 'hop', section: 'intro' }, // 0: A
+  { bass: 43, chord: [50, 55, 59], fifth: 38, bassPattern: 'walk', section: 'intro' }, // 1: G (borrowed bVII!)
+  { bass: 38, chord: [50, 54, 57], fifth: 45, bassPattern: 'hop', section: 'intro' }, // 2: D
+  { bass: 38, chord: [50, 53, 57], fifth: 45, bassPattern: 'walk', section: 'intro' }, // 3: Dm -> smooth flow!
+
+  // Main A (bars 4–11): catchy 3-3-2 call & sustained answer hooks
+  { bass: 45, chord: [52, 57, 61], fifth: 40, bassPattern: 'hop', section: 'mainA' }, // 4: A
+  { bass: 43, chord: [50, 55, 59], fifth: 38, bassPattern: 'walk', section: 'mainA' }, // 5: G
+  { bass: 38, chord: [50, 54, 57], fifth: 45, bassPattern: 'hop', section: 'mainA' }, // 6: D
+  { bass: 38, chord: [50, 53, 57], fifth: 45, bassPattern: 'walk', section: 'mainA' }, // 7: Dm (minor iv pinch!)
+  { bass: 45, chord: [52, 57, 61], fifth: 40, bassPattern: 'hop', section: 'mainA' }, // 8: A
+  { bass: 43, chord: [50, 55, 59], fifth: 38, bassPattern: 'walk', section: 'mainA' }, // 9: G
+  { bass: 38, chord: [50, 54, 57], fifth: 45, bassPattern: 'hop', section: 'mainA' }, // 10: D
+  { bass: 40, chord: [50, 56, 59], fifth: 47, bassPattern: 'walk', section: 'mainA' }, // 11: E7 -> smooth lift!
+
+  // Main B (bars 12–19): silky descending & rising 7th climb -> glowing E9sus4 lead-in
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'sync', section: 'mainB' }, // 12: Dmaj7
+  { bass: 37, chord: [52, 56, 59, 61], fifth: 44, bassPattern: 'sync', section: 'mainB' }, // 13: C#m7
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'walk', section: 'mainB' }, // 14: Bm7
+  { bass: 45, chord: [52, 56, 57, 61], fifth: 40, bassPattern: 'sync', section: 'mainB' }, // 15: Amaj7
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'hop', section: 'mainB' }, // 16: Bm7
+  { bass: 37, chord: [52, 56, 59, 61], fifth: 44, bassPattern: 'walk', section: 'mainB' }, // 17: C#m7
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'sync', section: 'mainB' }, // 18: Dmaj7
+  { bass: 40, chord: [50, 57, 59], fifth: 47, bassPattern: 'walk', section: 'mainB' }, // 19: E9sus4 -> smooth outro!
+
+  // Outro (bars 20–23): bright turnaround with spicy C#dim7 & E7/B lift back to A
+  { bass: 38, chord: [54, 57, 61], fifth: 45, bassPattern: 'drive', section: 'outro' }, // 20: Dmaj7 (F#m/D)
+  { bass: 40, chord: [52, 56, 59, 62], fifth: 47, bassPattern: 'drive', section: 'outro' }, // 21: E7
+  { bass: 37, chord: [52, 56, 59], altChord: [52, 58, 61], fifth: 44, step12Bass: 49, bassPattern: 'drive', section: 'outro' }, // 22: C#m7 -> C#dim7
+  { bass: 35, chord: [50, 54, 57], altChord: [50, 56, 59], fifth: 42, step12Bass: 47, bassPattern: 'drive', section: 'outro' }, // 23: Bm7 -> E7/B -> A!
+];
+
+// Nostalgic variation (F# minor / wistful colors aligned 100% cleanly to TITLE_LEAD)
+const TITLE_BARS_NOSTALGIC: readonly TitleBar[] = [
+  // Intro (bars 0–3)
+  { bass: 42, chord: [52, 57, 61], fifth: 37, bassPattern: 'hop', section: 'intro' }, // 0: F#m7
+  { bass: 43, chord: [50, 55, 59], fifth: 38, bassPattern: 'walk', section: 'intro' }, // 1: G
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'hop', section: 'intro' }, // 2: Bm7
+  { bass: 38, chord: [50, 53, 57], fifth: 45, bassPattern: 'walk', section: 'intro' }, // 3: Dm
+
+  // Main A (bars 4–11)
+  { bass: 42, chord: [52, 57, 61], fifth: 37, bassPattern: 'hop', section: 'mainA' }, // 4: F#m7
+  { bass: 40, chord: [50, 55, 59], fifth: 47, bassPattern: 'walk', section: 'mainA' }, // 5: Em7
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'hop', section: 'mainA' }, // 6: Dmaj7
+  { bass: 38, chord: [50, 53, 57], fifth: 45, bassPattern: 'walk', section: 'mainA' }, // 7: Dm
+  { bass: 42, chord: [52, 57, 61], fifth: 37, bassPattern: 'hop', section: 'mainA' }, // 8: F#m7
+  { bass: 40, chord: [50, 55, 59], fifth: 47, bassPattern: 'walk', section: 'mainA' }, // 9: Em7
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'hop', section: 'mainA' }, // 10: Bm7
+  { bass: 40, chord: [50, 56, 59], fifth: 47, bassPattern: 'walk', section: 'mainA' }, // 11: E7
+
+  // Main B (bars 12–19)
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'sync', section: 'mainB' }, // 12: Dmaj7
+  { bass: 37, chord: [52, 56, 59, 61], fifth: 44, bassPattern: 'sync', section: 'mainB' }, // 13: C#m7
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'walk', section: 'mainB' }, // 14: Bm7
+  { bass: 42, chord: [52, 56, 57, 61], fifth: 37, bassPattern: 'sync', section: 'mainB' }, // 15: F#m9/A
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'hop', section: 'mainB' }, // 16: Bm7
+  { bass: 37, chord: [52, 56, 59, 61], fifth: 44, bassPattern: 'walk', section: 'mainB' }, // 17: C#m7
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'sync', section: 'mainB' }, // 18: Dmaj7
+  { bass: 40, chord: [50, 56, 59], fifth: 47, bassPattern: 'walk', section: 'mainB' }, // 19: E7
+
+  // Outro (bars 20–23)
+  { bass: 42, chord: [54, 57, 61], fifth: 37, bassPattern: 'drive', section: 'outro' }, // 20: F#m
+  { bass: 40, chord: [52, 56, 59, 62], fifth: 47, bassPattern: 'drive', section: 'outro' }, // 21: E7
+  { bass: 37, chord: [52, 56, 59], altChord: [52, 58, 61], fifth: 44, step12Bass: 49, bassPattern: 'drive', section: 'outro' }, // 22: C#m7 -> C#dim7
+  { bass: 35, chord: [50, 54, 57], altChord: [50, 56, 59], fifth: 42, step12Bass: 47, bassPattern: 'drive', section: 'outro' }, // 23: Bm7 -> E7/B
+];
+
+// Chill variation: warm jazzy maj7/m9 voicings over the user's A-major demo progression (104 BPM)
+const TITLE_BARS_CHILL: readonly TitleBar[] = [
+  // Intro (bars 0–3)
+  { bass: 45, chord: [52, 56, 59, 61], fifth: 40, bassPattern: 'hop', section: 'intro' }, // 0: Amaj7
+  { bass: 43, chord: [50, 55, 59, 62], fifth: 38, bassPattern: 'walk', section: 'intro' }, // 1: Gmaj(6)
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'hop', section: 'intro' }, // 2: Dmaj7
+  { bass: 38, chord: [50, 53, 57, 60], fifth: 45, bassPattern: 'walk', section: 'intro' }, // 3: Dm7
+
+  // Main A (bars 4–11)
+  { bass: 45, chord: [52, 56, 59, 61], fifth: 40, bassPattern: 'hop', section: 'mainA' }, // 4: Amaj7
+  { bass: 43, chord: [50, 55, 59, 62], fifth: 38, bassPattern: 'walk', section: 'mainA' }, // 5: G
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'hop', section: 'mainA' }, // 6: Dmaj7
+  { bass: 38, chord: [50, 53, 57, 60], fifth: 45, bassPattern: 'walk', section: 'mainA' }, // 7: Dm7
+  { bass: 45, chord: [52, 56, 59, 61], fifth: 40, bassPattern: 'hop', section: 'mainA' }, // 8: Amaj7
+  { bass: 43, chord: [50, 55, 59, 62], fifth: 38, bassPattern: 'walk', section: 'mainA' }, // 9: G
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'hop', section: 'mainA' }, // 10: Dmaj7
+  { bass: 40, chord: [50, 54, 56, 59], fifth: 47, bassPattern: 'walk', section: 'mainA' }, // 11: E9
+
+  // Main B (bars 12–19)
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'sync', section: 'mainB' }, // 12: Dmaj7
+  { bass: 37, chord: [52, 56, 59, 61], fifth: 44, bassPattern: 'sync', section: 'mainB' }, // 13: C#m7
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'walk', section: 'mainB' }, // 14: Bm7
+  { bass: 45, chord: [52, 56, 59, 61], fifth: 40, bassPattern: 'sync', section: 'mainB' }, // 15: Amaj7
+  { bass: 35, chord: [50, 54, 57, 59], fifth: 42, bassPattern: 'hop', section: 'mainB' }, // 16: Bm7
+  { bass: 37, chord: [52, 56, 59, 61], fifth: 44, bassPattern: 'walk', section: 'mainB' }, // 17: C#m7
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'sync', section: 'mainB' }, // 18: Dmaj7
+  { bass: 40, chord: [50, 57, 59], fifth: 47, bassPattern: 'walk', section: 'mainB' }, // 19: E9sus4
+
+  // Outro (bars 20–23)
+  { bass: 38, chord: [50, 54, 57, 61], fifth: 45, bassPattern: 'drive', section: 'outro' }, // 20: Dmaj7
+  { bass: 40, chord: [52, 56, 59, 62], fifth: 47, bassPattern: 'drive', section: 'outro' }, // 21: E7
+  { bass: 37, chord: [52, 56, 59], altChord: [52, 58, 61], fifth: 44, step12Bass: 49, bassPattern: 'drive', section: 'outro' }, // 22: C#m7 -> C#dim7
+  { bass: 35, chord: [50, 54, 57], altChord: [50, 56, 59], fifth: 42, step12Bass: 47, bassPattern: 'drive', section: 'outro' }, // 23: Bm7 -> E7/B
+];
+
+function getTitleBars(vibe: TitleVibe): readonly TitleBar[] {
+  if (vibe === 'nostalgic') return TITLE_BARS_NOSTALGIC;
+  if (vibe === 'chill') return TITLE_BARS_CHILL;
+  return TITLE_BARS;
+}
+
+const EMPTY_BAR: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+// Lead melody from the user's MIDI demo (G4–B5, strictly inside G4–D6):
+// Catchy 3-3-2 call phrases paired with singing sustained answer notes & generous breathing rests!
+const TITLE_LEAD: readonly (readonly number[])[] = [
+  // Intro (bars 0–3): silent lead so warm midrange chords + bass + stop set the stage
+  EMPTY_BAR,
+  EMPTY_BAR,
+  EMPTY_BAR,
+  EMPTY_BAR,
+
+  // Main A (bars 4–11)
+  [73, 0, 0, 69, 0, 0, 73, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 4: C#5 - A4 - C#5
+  [71, 0, 67, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 5: B4 G4 D5 (hold!)
+  [78, 0, 0, 74, 0, 0, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 6: F#5 - D5 - F#5
+  [77, 0, 74, 0, 69, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 7: F5 D5 A4 (hold!)
+  [73, 0, 0, 69, 0, 0, 73, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 8: C#5 - A4 - C#5
+  [74, 0, 71, 0, 67, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 9: D5 B4 G4 (hold!)
+  [78, 0, 0, 74, 0, 0, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 10: F#5 - D5 - F#5
+  [76, 0, 74, 0, 71, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 11: E5 D5 B4 (hold!) -> STOP!
+
+  // Main B (bars 12–19)
+  [78, 0, 0, 74, 0, 0, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 12: F#5 - D5 - F#5
+  [76, 0, 0, 73, 0, 0, 76, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 13: E5 - C#5 - E5
+  [74, 0, 0, 71, 0, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 14: D5 - B4 - D5
+  [73, 0, 71, 0, 68, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 15: C#5 B4 G#4 (hold!)
+  [74, 0, 0, 71, 0, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 16: D5 - B4 - D5
+  [76, 0, 0, 73, 0, 0, 76, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 17: E5 - C#5 - E5
+  [78, 0, 0, 74, 0, 0, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 18: F#5 - D5 - F#5
+  [81, 0, 83, 0, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // 19: A5 B5 G#5 (hold!) -> BIG BREAK!
+
+  // Outro (bars 20–23): lively turnaround leading smoothly back to bar 0 (A)!
+  [73, 0, 0, 69, 0, 0, 73, 0, 76, 0, 0, 0, 0, 0, 0, 0], // 20: C#5 - A4 - C#5 E5 (hold!)
+  [74, 0, 0, 71, 0, 0, 74, 0, 78, 0, 76, 0, 0, 0, 0, 0], // 21: D5 - B4 - D5 F#5 E5 (hold!)
+  [76, 0, 0, 0, 73, 0, 76, 0, 78, 0, 0, 0, 73, 0, 76, 0], // 22: E5 - C#5 E5 F#5 - C#5 E5
+  [74, 0, 0, 0, 78, 0, 74, 0, 76, 0, 0, 0, 0, 0, 71, 73], // 23: D5 - F#5 D5 E5 (hold!) B4 C#5
+];
+
+// Rich warm midrange accompaniment matched to reference other.wav (220–900 Hz body!)
+// Turnaround bars (3, 11, 15, 19) keep a light breath at steps 9–10 then roll right back in at 11, 12, 14
+// so phrases connect seamlessly just like the reference's second half (zero abrupt stops!).
+const TITLE_EP_GROOVE_INTRO: readonly number[] = [1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 2, 0, 0, 0, 2, 0];
+const TITLE_EP_GROOVE_MAIN_A: readonly number[] = [1, 0, 0, 2, 0, 0, 1, 0, 0, 0, 2, 0, 1, 0, 0, 0];
+const TITLE_EP_GROOVE_MAIN_B: readonly number[] = [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 2, 0, 1, 0, 2, 0];
+const TITLE_EP_GROOVE_TURNAROUND: readonly number[] = [1, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 1, 0, 2, 0];
+const TITLE_EP_GROOVE_OUTRO: readonly number[] = [1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0];
+
+function getTitleBassHit(
+  bar: TitleBar,
+  step: number,
+  tr: number,
+  useAlt: boolean,
+  rootMidi: number,
+): { midi: number; durSteps: number; vol: number; vel: number } | null {
+  // Simple, calm, steady root+fifth bass groove matching the user's MIDI demo
+  const isIntro = bar.section === 'intro';
+  const isOutro = bar.section === 'outro';
+  const fifthMidi = (useAlt ? bar.altBass! : bar.fifth ?? bar.bass) + tr;
+  if (step === 0) {
+    return {
+      midi: rootMidi,
+      durSteps: isIntro ? 4.2 : 3.6,
+      vol: 0.25,
+      vel: 94,
+    };
+  }
+  if (step === 6) {
+    return {
+      midi: fifthMidi,
+      durSteps: 2.1,
+      vol: 0.21,
+      vel: 82,
+    };
+  }
+  if (step === 12) {
+    const step12Midi = bar.step12Bass !== undefined ? bar.step12Bass + tr : fifthMidi;
+    return {
+      midi: step12Midi,
+      durSteps: isIntro ? 1.8 : 1.6,
+      vol: isOutro ? 0.19 : isIntro ? 0.15 : 0.17,
+      vel: isOutro ? 76 : isIntro ? 64 : 70,
+    };
+  }
+  return null;
+}
+
+function getTitleLeadDurSteps(barIdx: number, step: number, stopFrom?: number): number {
+  // Honor the demo's singing sustained answer notes (e.g. step 4 held across beats 2–3!)
+  const bar = TITLE_LEAD[barIdx];
+  const limit = stopFrom !== undefined ? stopFrom : 16;
+  let gap = 1;
+  while (step + gap < limit && bar[step + gap] === 0) gap++;
+  if (gap >= 5) return Math.min(gap - 0.8, 6.2);
+  if (gap === 4) return 3.2;
+  if (gap === 3) return 1.88;
+  if (gap === 2) return step === 2 ? 1.4 : 1.05;
+  return 0.92;
+}
+
+function getTitleEpGroove(section: TitleBar['section'], barIdx = 0): readonly number[] {
+  if (barIdx === 3 || barIdx === 11 || barIdx === 15 || barIdx === 19) return TITLE_EP_GROOVE_TURNAROUND;
+  if (section === 'intro') return TITLE_EP_GROOVE_INTRO;
+  if (section === 'mainA') return TITLE_EP_GROOVE_MAIN_A;
+  if (section === 'mainB') return TITLE_EP_GROOVE_MAIN_B;
+  return TITLE_EP_GROOVE_OUTRO;
+}
+
 const LOOKAHEAD_SEC = 0.12;
 const SCHEDULER_TICK_MS = 25;
 
@@ -281,6 +539,9 @@ export class ArcadeAudio {
   private pcmBass: DsPcmSample | null = null;
   private pcmBell: DsPcmSample | null = null;
   private pcmKoto: DsPcmSample | null = null;
+  private pcmMarimba: DsPcmSample | null = null;
+  private pcmWarmBass: DsPcmSample | null = null;
+  private pcmLobbyChord: DsPcmSample | null = null;
   private bgmBus: GainNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
   private bgmDelay: DelayNode | null = null;
@@ -290,6 +551,8 @@ export class ArcadeAudio {
   private nextNoteTime = 0;
   private bgmMood: BgmMood = 'off';
   private bgmTransposeOverride: number | null = null;
+  private titleVibe: TitleVibe = 'classic';
+  private titleSwing = 0.05;
   public muted = false;
   public bgmMuted = false;
 
@@ -329,6 +592,14 @@ export class ArcadeAudio {
       semitones === null ? null : Math.max(-12, Math.min(12, Math.round(semitones)));
   }
 
+  public setTitleVibe(vibe: TitleVibe) {
+    this.titleVibe = vibe;
+  }
+
+  public setTitleSwing(swing: number) {
+    this.titleSwing = Math.max(0, Math.min(0.33, swing));
+  }
+
   public setBgmMood(mood: BgmMood) {
     if (this.bgmMood === mood) return;
     const prev = this.bgmMood;
@@ -352,6 +623,8 @@ export class ArcadeAudio {
         return 166;
       case 'match':
         return 160;
+      case 'title':
+        return getTitleVibeDefaults(this.titleVibe).bpm;
       case 'dojo':
         return 96;
       default:
@@ -360,13 +633,31 @@ export class ArcadeAudio {
   }
 
   private getBgmColor(mood: BgmMood) {
-    // Tighter handheld DS ceiling for punchy, rough lo-fi bite
+    // Tighter handheld DS ceiling for punchy, rough lo-fi bite; warm rounded ceiling for home lobby
     const cutoff =
-      mood === 'fever' ? 12400 : mood === 'urgent' ? 11600 : mood === 'dojo' ? 8800 : 11200;
-    const gain = mood === 'off' ? 0.0001 : mood === 'fever' ? 0.32 : mood === 'dojo' ? 0.27 : 0.3;
-    // Near-dry slap send (removes echoey wash while keeping crisp snap)
-    const delaySend = mood === 'dojo' ? 0.045 : mood === 'fever' ? 0.018 : 0.012;
-    const slapTime = mood === 'dojo' ? 0.095 : 0.064;
+      mood === 'fever'
+        ? 12400
+        : mood === 'urgent'
+          ? 11600
+          : mood === 'title'
+            ? 11800
+            : mood === 'dojo'
+              ? 8800
+              : 11200;
+    const gain =
+      mood === 'off'
+        ? 0.0001
+        : mood === 'fever'
+          ? 0.32
+          : mood === 'title'
+            ? 0.21
+            : mood === 'dojo'
+              ? 0.27
+              : 0.3;
+    // Near-dry slap send (intimate dry lobby sound matches narrow-stereo DS reference)
+    const delaySend =
+      mood === 'dojo' ? 0.045 : mood === 'title' ? 0.01 : mood === 'fever' ? 0.018 : 0.012;
+    const slapTime = mood === 'dojo' ? 0.095 : mood === 'title' ? 0.068 : 0.064;
     return { cutoff, gain, delaySend, slapTime };
   }
 
@@ -426,11 +717,15 @@ export class ArcadeAudio {
       const step = this.bgmStep;
       if (this.bgmMood === 'dojo') {
         this.scheduleDojoStep(ctx, step, this.nextNoteTime, sixteenth);
+      } else if (this.bgmMood === 'title') {
+        const swingOffset = getTitleSwingOffset(step, sixteenth, this.titleSwing);
+        this.scheduleTitleStep(ctx, step, this.nextNoteTime + swingOffset, sixteenth);
       } else {
         this.scheduleDsMatchStep(ctx, step, this.nextNoteTime, sixteenth, this.bgmMood);
       }
       this.nextNoteTime += sixteenth;
-      this.bgmStep = (this.bgmStep + 1) % 256; // 16 bars * 16 steps
+      const loopSteps = this.bgmMood === 'title' ? getTitleBars(this.titleVibe).length * 16 : 256;
+      this.bgmStep = (this.bgmStep + 1) % loopSteps;
     }
   }
 
@@ -710,6 +1005,434 @@ export class ArcadeAudio {
     } else if (step % 4 === 2) {
       this.dsMetalHat(ctx, t, false, 0.038, 1.25);
     }
+  }
+
+  private scheduleTitleStep(ctx: BaseAudioContext, globalStep: number, t: number, stepDur: number) {
+    if (!this.bgmBus) return;
+    const bars = getTitleBars(this.titleVibe);
+    const barIdx = Math.floor(globalStep / 16) % bars.length;
+    const step = globalStep % 16;
+    const bar = bars[barIdx];
+    const tr = this.bgmTransposeOverride ?? 0;
+    const useAltBass = bar.altBass !== undefined && step >= 8;
+    const useAltChord = bar.altChord !== undefined && step >= 8;
+    const rootMidi = (useAltBass ? bar.altBass! : bar.bass) + tr;
+    const chordMidis = (useAltChord ? bar.altChord! : bar.chord).map((m) => m + tr);
+    const isIntro = bar.section === 'intro';
+    const isOutro = bar.section === 'outro';
+    const isOddBar = barIdx % 2 === 1;
+    // Sudden full-band silence ("スッ…!") on turnaround break steps for playful DS contrast
+    if (bar.stopFrom !== undefined && step >= bar.stopFrom) return;
+
+    // 1) Centered pure-mono warm bass with simple steady root+fifth groove
+    const bassSample = this.pcmWarmBass ?? this.pcmBass;
+    if (bassSample) {
+      const bassHit = getTitleBassHit(bar, step, tr, useAltBass, rootMidi);
+      if (bassHit) {
+        const clampedBassDur =
+          bar.stopFrom !== undefined ? Math.min(bassHit.durSteps, Math.max(0.4, bar.stopFrom - step)) : bassHit.durSteps;
+        this.dsLobbyBass(ctx, bassSample, t, midiToHz(bassHit.midi), stepDur * clampedBassDur, bassHit.vol);
+      }
+    }
+
+    // 2) Warm sustained midrange chords (220–900 Hz body matched to reference other.wav!)
+    const epGroove = getTitleEpGroove(bar.section, barIdx);
+    const epHit = epGroove[step];
+    const chordSample = this.pcmLobbyChord ?? this.pcmEp;
+    if (epHit > 0 && chordSample) {
+      const baseVol = isOutro ? 0.14 : isIntro ? 0.135 : bar.section === 'mainB' ? 0.132 : 0.122;
+      // Scale gently by chord density so 3-note and 4-note voicings share identical cozy loudness
+      const densityScale = 3 / Math.max(3, chordMidis.length);
+      const epVol = (epHit === 1 ? baseVol : baseVol * 0.78) * densityScale;
+      const rawSteps = epHit === 1 ? 2.25 : 1.38;
+      const durSteps =
+        bar.stopFrom !== undefined ? Math.min(rawSteps, Math.max(0.35, bar.stopFrom - step)) : rawSteps;
+      const epDur = stepDur * durSteps;
+      const pans = [-0.14, -0.04, 0.06, 0.14];
+      const lpHz = isOutro ? 2150 : bar.section === 'mainB' ? 1950 : isIntro ? 1680 : 1820;
+      chordMidis.forEach((m, idx) => {
+        this.dsLobbyChord(
+          ctx,
+          chordSample,
+          t,
+          midiToHz(m),
+          epDur,
+          epVol,
+          lpHz,
+          pans[idx % pans.length],
+        );
+      });
+    }
+
+    // 3) Sweet, sustained pure-sine DS ocarina/flute lead (honoring singing sustained notes!)
+    const leadMidi = TITLE_LEAD[barIdx][step];
+    if (leadMidi > 0) {
+      const m = leadMidi + tr;
+      const dur = stepDur * getTitleLeadDurSteps(barIdx, step, bar.stopFrom);
+      this.dsLobbyLead(ctx, t, midiToHz(m), dur, isOutro ? 0.145 : 0.135);
+    }
+
+    // 4) Sparse, funky, nearly-mono DS lobby drums:
+    //    Counted in 8ths (1-2-3-4-5-6-7-8 = steps 0,2,4,6,8,10,12,14):
+    //    - Kick on 1 (step 0) and 4 (step 6)
+    //    - Signature other_click_B hollow pop tuned to tonic A5 (81+tr): 2 hits on 2 (step 2) and 1 hit on 3 (step 4)
+    //    - Light woody rim-click anchor on 7 (step 12)
+    //    - 4-step rising 9–11kHz crisp tick pickup (steps 8–11 of odd bars)
+    if (step === 0 || step === 6) {
+      this.dsLobbyKick(ctx, t, step === 0 ? (isOutro ? 0.22 : 0.27) : isOutro ? 0.19 : 0.24);
+    }
+    if (step === 2) {
+      this.dsLobbyClickSnap(
+        ctx,
+        t,
+        midiToHz(81 + tr),
+        stepDur,
+        isOutro ? 0.17 : 0.155,
+        'double',
+      );
+    } else if (step === 4) {
+      this.dsLobbyClickSnap(ctx, t, midiToHz(81 + tr), stepDur, isOutro ? 0.185 : 0.17, 'single');
+    }
+    if (step === 12) {
+      this.dsLobbyRimClick(ctx, t, isOutro ? 0.13 : 0.115, 0.12);
+    }
+
+    if (isOutro) {
+      if (isOddBar && step >= 8 && step <= 11) {
+        const idx = step - 8;
+        this.dsLobbyTick(ctx, t, 0.032 + idx * 0.012, 8600 + idx * 950, idx % 2 === 0 ? 0.04 : -0.04);
+      } else if (step % 2 === 0 || step >= 14) {
+        const vel = step >= 14 ? 0.052 : step === 8 ? 0.042 : 0.03;
+        this.dsLobbyTick(ctx, t, vel, step === 8 ? 9200 : 10400, step % 2 === 0 ? 0.05 : -0.05);
+      }
+    } else if (isOddBar && step >= 8 && step <= 11) {
+      // Signature rising 16th-note crisp tick pickup right into the beat-4 950Hz click-snap
+      const idx = step - 8;
+      const vols = [0.024, 0.034, 0.046, 0.06];
+      const freqs = [6200, 8800, 10200, 9400];
+      this.dsLobbyTick(ctx, t, vols[idx], freqs[idx], idx % 2 === 0 ? -0.03 : 0.03);
+    } else if (!isOddBar && step === 8) {
+      // Delicate single air tick on beat 3 of even bars
+      this.dsLobbyTick(ctx, t, 0.026, 9800, -0.03);
+    } else if (step === 15) {
+      // Subtle forward-momentum off-beat tick pickup into next bar's beat 1 (matches reference drums!)
+      this.dsLobbyTick(ctx, t, 0.034, 10200, 0.04);
+    }
+  }
+
+  private dsLobbyKick(ctx: BaseAudioContext, t: number, vol: number) {
+    if (!this.bgmBus) return;
+    // Reference-tuned deep mono sub-kick (~60Hz peak, ~85ms decay, minimal mid click)
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.exponentialRampToValueAtTime(56, t + 0.068);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(vol * 0.22, t + 0.068);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.098);
+
+    osc.connect(g);
+    g.connect(this.bgmBus);
+    osc.start(t);
+    osc.stop(t + 0.11);
+  }
+
+  private dsLobbyClickSnap(
+    ctx: BaseAudioContext,
+    t: number,
+    freq: number,
+    stepDur: number,
+    vol: number,
+    mode: 'single' | 'double' | 'triple',
+  ) {
+    if (!this.bgmBus) return;
+    // Matched directly to uploaded other_click_B_c5150642.wav:
+    //   - Exact pitch: Bb5 (932.3Hz, transposes with key)
+    //   - Purity: H1 = 1.000, H2 = 0.025, virtually zero upper noise
+    //   - Shape: ~2ms crisp attack -> ~18–22ms tight hollow pop decay
+    //   - Pan: slightly left (-0.14 to -0.24)
+    const bounceGap = stepDur * (2 / 3); // 83.3ms at 120 BPM
+    const taps: { dt: number; gain: number; pan: number }[] =
+      mode === 'triple'
+        ? [
+            { dt: -bounceGap, gain: 0.52, pan: -0.14 },
+            { dt: 0, gain: 1.0, pan: -0.24 },
+            { dt: bounceGap, gain: 0.55, pan: -0.14 },
+          ]
+        : mode === 'double'
+          ? [
+              { dt: 0, gain: 1.0, pan: -0.24 },
+              { dt: bounceGap, gain: 0.54, pan: -0.14 },
+            ]
+          : [{ dt: 0, gain: 1.0, pan: -0.18 }];
+
+    for (const tap of taps) {
+      const startT = Math.max(0, t + tap.dt);
+      const peak = vol * tap.gain;
+
+      const f1 = ctx.createOscillator();
+      f1.type = 'sine';
+      f1.frequency.setValueAtTime(freq, startT);
+
+      const g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.0001, startT);
+      g1.gain.linearRampToValueAtTime(peak, startT + 0.0022);
+      g1.gain.exponentialRampToValueAtTime(peak * 0.42, startT + 0.011);
+      g1.gain.exponentialRampToValueAtTime(0.0001, startT + 0.026);
+
+      f1.connect(g1);
+      this.routeToBus(ctx, g1, tap.pan, false);
+      f1.start(startT);
+      f1.stop(startT + 0.032);
+
+      // Tiny 2nd harmonic warmth (measured H2/H1 = 0.025)
+      const f2 = ctx.createOscillator();
+      f2.type = 'sine';
+      f2.frequency.setValueAtTime(freq * 2, startT);
+
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.0001, startT);
+      g2.gain.linearRampToValueAtTime(peak * 0.026, startT + 0.0018);
+      g2.gain.exponentialRampToValueAtTime(0.0001, startT + 0.018);
+
+      f2.connect(g2);
+      this.routeToBus(ctx, g2, tap.pan, false);
+      f2.start(startT);
+      f2.stop(startT + 0.024);
+    }
+  }
+
+  private dsLobbyRimClick(ctx: BaseAudioContext, t: number, vol: number, pan = 0.12) {
+    if (!this.bgmBus) return;
+    // Reference-tuned lighter odd-bar beat-2 ping-pong click (950–1220Hz wood + 2350Hz stick transient + airy 9kHz tip)
+    const wood = ctx.createOscillator();
+    wood.type = 'triangle';
+    wood.frequency.setValueAtTime(1180, t);
+    wood.frequency.exponentialRampToValueAtTime(920, t + 0.014);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1120;
+    bp.Q.value = 2.1;
+
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0.0001, t);
+    wg.gain.linearRampToValueAtTime(vol, t + 0.001);
+    wg.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
+
+    wood.connect(bp);
+    bp.connect(wg);
+    this.routeToBus(ctx, wg, pan, false);
+    wood.start(t);
+    wood.stop(t + 0.032);
+
+    // Crisp 2.35kHz stick snap
+    const stick = ctx.createOscillator();
+    stick.type = 'sine';
+    stick.frequency.setValueAtTime(2420, t);
+    stick.frequency.exponentialRampToValueAtTime(1750, t + 0.008);
+
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, t);
+    sg.gain.linearRampToValueAtTime(vol * 0.42, t + 0.001);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+
+    stick.connect(sg);
+    this.routeToBus(ctx, sg, pan, false);
+    stick.start(t);
+    stick.stop(t + 0.016);
+
+    // Delicate airy 9kHz fingertip click
+    this.dsLobbyTick(ctx, t, vol * 0.3, 9000, pan);
+  }
+
+  private dsLobbyTick(ctx: BaseAudioContext, t: number, vol: number, centerHz = 9400, pan = 0) {
+    if (!this.bgmBus || !this.lfsrWhite) return;
+    // Reference-tuned crisp narrow-band 6–11kHz tick (~28ms clean decay, instantaneous click attack)
+    const src = ctx.createBufferSource();
+    src.buffer = this.lfsrWhite;
+    src.playbackRate.setValueAtTime(1.55, t);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = centerHz;
+    bp.Q.value = 1.9;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+
+    src.connect(bp);
+    bp.connect(g);
+    this.routeToBus(ctx, g, pan, false);
+    src.start(t);
+    src.stop(t + 0.036);
+  }
+
+  private dsLobbyBass(
+    ctx: BaseAudioContext,
+    sample: DsPcmSample,
+    t: number,
+    freq: number,
+    dur: number,
+    vol: number,
+  ) {
+    if (!this.bgmBus) return;
+    // Strictly centered mono warm rounded bass (strong fundamental + H2 warmth, gentle rolloff)
+    const src = ctx.createBufferSource();
+    src.buffer = sample.buffer;
+    src.loop = true;
+    const rate = Math.max(0.1, freq / sample.baseHz);
+    src.playbackRate.setValueAtTime(rate, t);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 0.7;
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.exponentialRampToValueAtTime(240, t + Math.max(0.08, dur * 0.85));
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol * 0.62, t + 0.008);
+    g.gain.setValueAtTime(vol * 0.5, t + Math.max(0.02, dur * 0.62));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.bgmBus);
+
+    // Pure sine anchor so Bb1 / F1 / Eb2 fundamentals stay solid and clean
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(freq, t);
+
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, t);
+    sg.gain.linearRampToValueAtTime(vol * 0.72, t + 0.008);
+    sg.gain.setValueAtTime(vol * 0.58, t + Math.max(0.02, dur * 0.68));
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    sub.connect(sg);
+    sg.connect(this.bgmBus);
+
+    src.start(t);
+    sub.start(t);
+    src.stop(t + dur + 0.015);
+    sub.stop(t + dur + 0.015);
+  }
+
+  private dsLobbyChord(
+    ctx: BaseAudioContext,
+    sample: DsPcmSample,
+    t: number,
+    freq: number,
+    dur: number,
+    vol: number,
+    lpHz: number,
+    pan = 0,
+  ) {
+    if (!this.bgmBus) return;
+    // Reference other.wav midrange EP/pad body: warm H1/H2/H3 core (220–900 Hz),
+    // ~12ms attack, steady warm sustain holding around -5..-8dB across the note, rounded release.
+    const src = ctx.createBufferSource();
+    src.buffer = sample.buffer;
+    src.loop = true;
+    src.playbackRate.setValueAtTime(Math.max(0.1, freq / sample.baseHz), t);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 0.55;
+    lp.frequency.setValueAtTime(lpHz, t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(760, lpHz * 0.62), t + Math.max(0.08, dur));
+
+    const attack = Math.min(0.012, dur * 0.18);
+    const release = Math.min(0.055, Math.max(0.025, dur * 0.25));
+    const endT = t + dur + release;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.linearRampToValueAtTime(vol * 0.68, t + Math.min(dur, attack + 0.045));
+    g.gain.linearRampToValueAtTime(vol * 0.52, t + Math.max(attack + 0.05, dur));
+    g.gain.exponentialRampToValueAtTime(0.0001, endT);
+
+    src.connect(lp);
+    lp.connect(g);
+    this.routeToBus(ctx, g, pan, false);
+
+    src.start(t);
+    src.stop(endT + 0.012);
+  }
+
+  private dsLobbyLead(
+    ctx: BaseAudioContext,
+    t: number,
+    freq: number,
+    dur: number,
+    vol: number,
+  ) {
+    if (!this.bgmBus) return;
+    // Reference-tuned lead (isolated note average): pure H1=1.000, tiny H2=0.028, H3=0.013,
+    // soft bloom on attack (Early H2≈0.053, H3≈0.059), steady pitch (no bend/vibrato),
+    // ~16ms smooth attack, sustained flat body, ~50ms rounded release, pan ≈ +0.03.
+    const attack = Math.min(0.018, dur * 0.22);
+    const release = Math.min(0.052, Math.max(0.028, dur * 0.3));
+    const endT = t + dur + release;
+
+    // Fundamental (pure sine core — dead-steady pitch)
+    const f1 = ctx.createOscillator();
+    f1.type = 'sine';
+    f1.frequency.setValueAtTime(freq, t);
+
+    const g1 = ctx.createGain();
+    g1.gain.setValueAtTime(0.0001, t);
+    g1.gain.linearRampToValueAtTime(vol, t + attack);
+    // Gentle sustained body (subtle bloom mirroring measured envelope ~1.04 -> 0.96 -> 1.06)
+    const midT = t + attack + (dur - attack) * 0.5;
+    if (midT > t + attack + 0.008 && t + dur > midT + 0.008) {
+      g1.gain.linearRampToValueAtTime(vol * 0.94, midT);
+      g1.gain.linearRampToValueAtTime(vol * 1.02, t + dur);
+    } else {
+      g1.gain.setValueAtTime(vol, t + Math.max(attack + 0.004, dur));
+    }
+    g1.gain.exponentialRampToValueAtTime(0.0001, endT);
+
+    f1.connect(g1);
+    this.routeToBus(ctx, g1, 0.03, true);
+    f1.start(t);
+    f1.stop(endT + 0.01);
+
+    // Subtle 2nd harmonic (gentle onset bloom ~0.053 -> steady ~0.028)
+    const f2 = ctx.createOscillator();
+    f2.type = 'sine';
+    f2.frequency.setValueAtTime(freq * 2, t);
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, t);
+    g2.gain.linearRampToValueAtTime(vol * 0.055, t + Math.min(0.012, attack));
+    g2.gain.exponentialRampToValueAtTime(vol * 0.028, t + Math.min(0.055, Math.max(0.025, dur * 0.6)));
+    g2.gain.exponentialRampToValueAtTime(0.0001, endT);
+    f2.connect(g2);
+    this.routeToBus(ctx, g2, 0.03, false);
+    f2.start(t);
+    f2.stop(endT + 0.01);
+
+    // Subtle 3rd harmonic (soft chiff on onset ~0.059 -> fades smoothly to ~0.012)
+    const f3 = ctx.createOscillator();
+    f3.type = 'sine';
+    f3.frequency.setValueAtTime(freq * 3, t);
+    const g3 = ctx.createGain();
+    g3.gain.setValueAtTime(0.0001, t);
+    g3.gain.linearRampToValueAtTime(vol * 0.058, t + Math.min(0.01, attack));
+    g3.gain.exponentialRampToValueAtTime(vol * 0.012, t + Math.min(0.048, Math.max(0.022, dur * 0.5)));
+    g3.gain.exponentialRampToValueAtTime(0.0001, endT);
+    f3.connect(g3);
+    this.routeToBus(ctx, g3, 0.03, false);
+    f3.start(t);
+    f3.stop(endT + 0.01);
   }
 
   // ---- DS Hybrid Voice Primitives ----
@@ -1266,6 +1989,43 @@ export class ArcadeAudio {
         Math.sin(2 * Math.PI * p) * 0.45 +
         Math.sin(6 * Math.PI * p) * 0.22,
     );
+    // Warm hollow DS marimba / wood-bar wavetable for the lobby melody
+    this.pcmMarimba = createDsPcmCycle(
+      ctx,
+      261.63,
+      4,
+      24,
+      (p) =>
+        Math.sin(2 * Math.PI * p) * 0.8 +
+        Math.sin(4 * Math.PI * p) * 0.18 +
+        Math.sin(8 * Math.PI * p) * 0.12,
+    );
+    // Warm rounded lobby bass (matched harmonic profile: strong H1, warm H2 ~0.62, soft upper harmonics)
+    this.pcmWarmBass = createDsPcmCycle(
+      ctx,
+      116.54,
+      3,
+      28,
+      (p) =>
+        Math.sin(2 * Math.PI * p) * 1.0 +
+        Math.sin(4 * Math.PI * p) * 0.62 +
+        Math.sin(6 * Math.PI * p) * 0.14 +
+        Math.sin(8 * Math.PI * p) * 0.16,
+    );
+    // Warm midrange lobby chord EP/key (measured other.wav intro chord spectrum: H1=1.00, H2=0.46, H3=0.41, H4=0.10, H5=0.14, H6=0.06)
+    this.pcmLobbyChord = createDsPcmCycle(
+      ctx,
+      261.63,
+      2,
+      36,
+      (p) =>
+        Math.sin(2 * Math.PI * p) * 1.0 +
+        Math.sin(4 * Math.PI * p) * 0.46 +
+        Math.sin(6 * Math.PI * p) * 0.41 +
+        Math.sin(8 * Math.PI * p) * 0.1 +
+        Math.sin(10 * Math.PI * p) * 0.14 +
+        Math.sin(12 * Math.PI * p) * 0.06,
+    );
 
     this.lfsrWhite = createLfsrWhiteBuffer(ctx, 0.5, 4);
     this.lfsrMetal = createLfsrMetalBuffer(ctx, 2);
@@ -1276,18 +2036,28 @@ export class ArcadeAudio {
     transpose?: number,
     loops = 1,
     sampleRate = 44100,
+    titleOptions?: { vibe?: TitleVibe; swing?: number },
   ): Promise<Blob> {
     const temp = new ArcadeAudio();
+    const vibe = titleOptions?.vibe ?? 'classic';
+    const swing = titleOptions?.swing ?? getTitleVibeDefaults(vibe).swing;
+    temp.bgmMood = mood;
+    temp.setTitleVibe(vibe);
+    temp.setTitleSwing(swing);
     const bpm = temp.getBgmBpm(mood);
     const stepDur = 60 / bpm / 4;
-    const stepsPerLoop = mood === 'dojo' ? DOJO_ROOTS.length * 16 : MATCH_BARS.length * 16;
+    const stepsPerLoop =
+      mood === 'dojo'
+        ? DOJO_ROOTS.length * 16
+        : mood === 'title'
+          ? getTitleBars(vibe).length * 16
+          : MATCH_BARS.length * 16;
     const safeLoops = Math.max(1, Math.min(4, Math.round(loops)));
     const totalSteps = stepsPerLoop * safeLoops;
     const tailSec = 0.55;
     const durationSec = totalSteps * stepDur + tailSec;
     const offline = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
 
-    temp.bgmMood = mood;
     temp.setBgmTranspose(transpose ?? getDefaultBgmTranspose(mood));
     temp.initDsAssets(offline);
     temp.createBgmBus(offline);
@@ -1303,6 +2073,9 @@ export class ArcadeAudio {
       const t = step * stepDur;
       if (mood === 'dojo') {
         temp.scheduleDojoStep(offline, step, t, stepDur);
+      } else if (mood === 'title') {
+        const swingOffset = getTitleSwingOffset(step, stepDur, swing);
+        temp.scheduleTitleStep(offline, step, t + swingOffset, stepDur);
       } else {
         temp.scheduleDsMatchStep(offline, step, t, stepDur, mood);
       }
@@ -1316,8 +2089,13 @@ export class ArcadeAudio {
     mood: Exclude<BgmMood, 'off'>,
     transpose?: number,
     loops = 1,
+    titleOptions?: { vibe?: TitleVibe; swing?: number },
   ): Blob {
     const temp = new ArcadeAudio();
+    const vibe = titleOptions?.vibe ?? 'classic';
+    const swing = titleOptions?.swing ?? getTitleVibeDefaults(vibe).swing;
+    temp.setTitleVibe(vibe);
+    temp.setTitleSwing(swing);
     const bpm = temp.getBgmBpm(mood);
     const tr = Math.max(-12, Math.min(12, Math.round(transpose ?? getDefaultBgmTranspose(mood))));
     const safeLoops = Math.max(1, Math.min(4, Math.round(loops)));
@@ -1367,6 +2145,112 @@ export class ArcadeAudio {
           { name: 'Koto Lead', channel: 0, program: 107, notes: leadNotes },
           { name: 'Shamisen Bass', channel: 2, program: 106, notes: bassNotes },
           { name: 'Dojo Drums', channel: 9, notes: drumNotes },
+        ],
+      });
+    }
+
+    if (mood === 'title') {
+      const bars = getTitleBars(vibe);
+      const stepsPerLoop = bars.length * 16;
+      const totalSteps = stepsPerLoop * safeLoops;
+      for (let globalStep = 0; globalStep < totalSteps; globalStep++) {
+        const barIdx = Math.floor(globalStep / 16) % bars.length;
+        const step = globalStep % 16;
+        const bar = bars[barIdx];
+        const useAltBass = bar.altBass !== undefined && step >= 8;
+        const useAltChord = bar.altChord !== undefined && step >= 8;
+        const rootMidi = (useAltBass ? bar.altBass! : bar.bass) + tr;
+        const chordMidis = (useAltChord ? bar.altChord! : bar.chord).map((m) => m + tr);
+        const isIntro = bar.section === 'intro';
+        const isOutro = bar.section === 'outro';
+        const isOddBar = barIdx % 2 === 1;
+        // Full-band break stop mirrors live playback
+        if (bar.stopFrom !== undefined && step >= bar.stopFrom) continue;
+
+        const swingTicks = Math.round(getTitleSwingOffset(step, stepTicks, swing));
+        const tick = globalStep * stepTicks + swingTicks;
+
+        // Simple steady mono bass matching live playback
+        const bassHit = getTitleBassHit(bar, step, tr, useAltBass, rootMidi);
+        if (bassHit) {
+          const clampedBassDur =
+            bar.stopFrom !== undefined ? Math.min(bassHit.durSteps, Math.max(0.4, bar.stopFrom - step)) : bassHit.durSteps;
+          bassNotes.push({
+            tick,
+            dur: Math.round(stepTicks * clampedBassDur),
+            note: clampMidi(bassHit.midi),
+            vel: bassHit.vel,
+          });
+        }
+
+        const epGroove = getTitleEpGroove(bar.section, barIdx);
+        const epHit = epGroove[step];
+        if (epHit > 0) {
+          const baseVel = isOutro ? 94 : isIntro ? 90 : bar.section === 'mainB' ? 88 : 82;
+          const rawSteps = epHit === 1 ? 2.25 : 1.38;
+          const durSteps =
+            bar.stopFrom !== undefined ? Math.min(rawSteps, Math.max(0.35, bar.stopFrom - step)) : rawSteps;
+          for (const cm of chordMidis) {
+            epNotes.push({
+              tick,
+              dur: Math.round(stepTicks * durSteps),
+              note: clampMidi(cm),
+              vel: epHit === 1 ? baseVel : Math.round(baseVel * 0.78),
+            });
+          }
+        }
+
+        const leadMidi = TITLE_LEAD[barIdx][step];
+        if (leadMidi > 0) {
+          leadNotes.push({
+            tick,
+            dur: Math.round(stepTicks * getTitleLeadDurSteps(barIdx, step, bar.stopFrom)),
+            note: clampMidi(leadMidi + tr),
+            vel: isOutro ? 98 : 92,
+          });
+        }
+
+        if (step === 0 || step === 6) {
+          drumNotes.push({ tick, dur: 90, note: 36, vel: step === 0 ? 96 : 84 });
+        }
+        if (step === 2) {
+          // 8th-note "2": 2 hits (83ms 16th-triplet bounce) -> GM Side Stick (37)
+          const baseVel = isOutro ? 84 : 78;
+          const gapTicks = Math.round(stepTicks * (2 / 3));
+          drumNotes.push({ tick, dur: 28, note: 37, vel: baseVel });
+          drumNotes.push({ tick: tick + gapTicks, dur: 28, note: 37, vel: Math.round(baseVel * 0.56) });
+        } else if (step === 4) {
+          // 8th-note "3": 1 clean hit -> GM Side Stick (37)
+          drumNotes.push({ tick, dur: 28, note: 37, vel: isOutro ? 92 : 86 });
+        }
+        if (step === 12) {
+          // 8th-note "7": light woody rim-click anchor -> GM High Wood Block (76)
+          drumNotes.push({ tick, dur: 40, note: 76, vel: isOutro ? 76 : 68 });
+        }
+        if (isOutro) {
+          if (isOddBar && step >= 8 && step <= 11) {
+            const idx = step - 8;
+            drumNotes.push({ tick, dur: 35, note: 42, vel: 48 + idx * 12 });
+          } else if (step % 2 === 0 || step >= 14) {
+            drumNotes.push({ tick, dur: 35, note: 42, vel: step >= 14 ? 72 : step === 8 ? 58 : 44 });
+          }
+        } else if (isOddBar && step >= 8 && step <= 11) {
+          const idx = step - 8;
+          drumNotes.push({ tick, dur: 35, note: 42, vel: 44 + idx * 13 });
+        } else if (!isOddBar && step === 8) {
+          drumNotes.push({ tick, dur: 35, note: 42, vel: 40 });
+        } else if (step === 15) {
+          drumNotes.push({ tick, dur: 35, note: 42, vel: 48 });
+        }
+      }
+      return buildMidiBlob({
+        bpm,
+        tpq: TPQ,
+        tracks: [
+          { name: 'Lobby Lead (Ocarina)', channel: 0, program: 79, notes: leadNotes },
+          { name: 'Staccato Chords', channel: 1, program: 4, notes: epNotes },
+          { name: 'Warm Mono Bass', channel: 2, program: 33, notes: bassNotes },
+          { name: 'Lobby Drums', channel: 9, notes: drumNotes },
         ],
       });
     }
@@ -1607,6 +2491,8 @@ export class ArcadeAudio {
           this.syncBgmTimer();
         })
         .catch(() => {});
+    } else {
+      this.syncBgmTimer();
     }
   }
 
@@ -1753,6 +2639,29 @@ export class ArcadeAudio {
     this.unlock();
     this.tone(520, 820, 0.08, 'sine', 0.065, 0);
     this.tone(780, 1080, 0.09, 'triangle', 0.04, 0.04);
+  }
+
+  public playUiHover() {
+    // Only play if already unlocked (never force-start AudioContext on passive mouse hover)
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    this.tone(880, 988, 0.024, 'sine', 0.018);
+  }
+
+  public playUiSelect() {
+    this.unlock();
+    this.tone(554.37, 880, 0.048, 'triangle', 0.052, 0);
+    this.tone(1108.73, 1318.5, 0.055, 'sine', 0.028, 0.024);
+  }
+
+  public playUiBack() {
+    this.unlock();
+    this.tone(659.25, 440, 0.056, 'triangle', 0.046, 0);
+  }
+
+  public playUiFlip() {
+    this.unlock();
+    this.tone(493.88, 739.99, 0.055, 'sine', 0.052, 0);
+    this.noiseBurst(0.036, 1800, 3200, 0.016, 0.008);
   }
 
   public playPickup(gold: boolean) {
@@ -1903,6 +2812,9 @@ export class ArcadeAudio {
     this.pcmBass = null;
     this.pcmBell = null;
     this.pcmKoto = null;
+    this.pcmMarimba = null;
+    this.pcmWarmBass = null;
+    this.pcmLobbyChord = null;
     this.bgmBus = null;
     this.bgmFilter = null;
     this.bgmDelay = null;

@@ -13,61 +13,47 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { formatJstDateKey } from './daily';
+import {
+  getJstTodayDateKey,
+  getLocalTodayDateKey,
+  isScoreMode,
+  type LeaderboardEntry,
+  SCORE_ACCURACY_MAX,
+  SCORE_COMBO_MAX,
+  SCORE_COOLDOWN_MS,
+  SCORE_DATE_PATTERN,
+  SCORE_MAX,
+  SCORE_MODES,
+  SCORE_NAME_MAX_LEN,
+  SCORE_NAME_MIN_LEN,
+  SCORE_PRESET_PATTERN,
+  SCORE_RANKS,
+  SCORE_UID_PATTERN,
+  type ScoreMode,
+  type SubmitScoreInput,
+} from './scoreMeta';
 import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
-import { calcRank, type GameMode, type GameSummary } from './types';
+import { calcRank, type GameSummary } from './types';
 
-export const SCORE_MODES = ['standard', 'hard', 'blitz', 'daily'] as const;
-export type ScoreMode = (typeof SCORE_MODES)[number];
-
-export const SCORE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-export const SCORE_NAME_MIN_LEN = 1;
-export const SCORE_NAME_MAX_LEN = 16;
-export const SCORE_MAX = 50_000;
-export const SCORE_COMBO_MAX = 200;
-export const SCORE_ACCURACY_MAX = 100;
-export const SCORE_RANKS = ['S+', 'S', 'A', 'B', 'C'] as const;
-export const SCORE_UID_PATTERN = /^(|[a-zA-Z0-9_-]+)$/;
-export const SCORE_PRESET_PATTERN = /^[a-zA-Z0-9_-]+$/;
-export const SCORE_COOLDOWN_MS = 20_000;
-
-export interface LeaderboardEntry {
-  id: string;
-  mode: ScoreMode;
-  dateKey: string;
-  playerName: string;
-  score: number;
-  rank: GameSummary['rank'];
-  maxCombo: number;
-  accuracy: number;
-  catPresetId: string;
-  ownerUid: string;
-  createdAtMs: number;
-}
-
-export interface SubmitScoreInput {
-  mode: ScoreMode;
-  playerName: string;
-  score: number;
-  rank: GameSummary['rank'];
-  maxCombo: number;
-  accuracy: number;
-  catPresetId: string;
-  dateKey?: string;
-}
-
-export function getJstTodayDateKey(now: Date | number = Date.now()): string {
-  return formatJstDateKey(now);
-}
-
-/** @deprecated Use getJstTodayDateKey() so all players share the JST daily board. */
-export function getLocalTodayDateKey(now = new Date()): string {
-  return formatJstDateKey(now);
-}
-
-export function isScoreMode(mode: GameMode): mode is ScoreMode {
-  return (SCORE_MODES as readonly string[]).includes(mode);
-}
+export {
+  getJstTodayDateKey,
+  getLocalTodayDateKey,
+  isScoreMode,
+  type LeaderboardEntry,
+  SCORE_ACCURACY_MAX,
+  SCORE_COMBO_MAX,
+  SCORE_COOLDOWN_MS,
+  SCORE_DATE_PATTERN,
+  SCORE_MAX,
+  SCORE_MODES,
+  SCORE_NAME_MAX_LEN,
+  SCORE_NAME_MIN_LEN,
+  SCORE_PRESET_PATTERN,
+  SCORE_RANKS,
+  SCORE_UID_PATTERN,
+  type ScoreMode,
+  type SubmitScoreInput,
+};
 
 function makeScoreId(): string {
   const rand =
@@ -109,6 +95,20 @@ const cache = new Map<string, { at: number; fetchedLimit: number; items: Leaderb
 const inFlight = new Map<string, Promise<LeaderboardEntry[]>>();
 const warnedIndexFallbacks = new Set<string>();
 
+type DailyQueryStrategy = 'daily_date_score' | 'daily_score' | 'daily_date' | 'daily_only';
+type ModeQueryStrategy = 'mode_score' | 'mode_only';
+
+let resolvedDailyStrategy: DailyQueryStrategy = 'daily_date_score';
+const resolvedModeStrategies = new Map<Exclude<ScoreMode, 'daily'>, ModeQueryStrategy>();
+let rankCountIndexMissing = false;
+
+const DAILY_STRATEGY_ORDER: DailyQueryStrategy[] = [
+  'daily_date_score',
+  'daily_score',
+  'daily_date',
+  'daily_only',
+];
+
 function isIndexMissingError(err: unknown): boolean {
   const code =
     typeof err === 'object' && err !== null && 'code' in err
@@ -132,6 +132,55 @@ export function clearLeaderboardCache(mode?: ScoreMode): void {
   for (const key of cache.keys()) {
     if (key.startsWith(`${mode}:`)) cache.delete(key);
   }
+}
+
+async function runDailyQuery(
+  scoresRef: ReturnType<typeof collection>,
+  strategy: DailyQueryStrategy,
+  dateKey: string,
+  topN: number,
+) {
+  switch (strategy) {
+    case 'daily_date_score':
+      return getDocs(
+        query(
+          scoresRef,
+          where('mode', '==', 'daily'),
+          where('dateKey', '==', dateKey),
+          orderBy('score', 'desc'),
+          limit(topN),
+        ),
+      );
+    case 'daily_score':
+      return getDocs(
+        query(scoresRef, where('mode', '==', 'daily'), orderBy('score', 'desc'), limit(100)),
+      );
+    case 'daily_date':
+      return getDocs(
+        query(
+          scoresRef,
+          where('mode', '==', 'daily'),
+          where('dateKey', '==', dateKey),
+          limit(100),
+        ),
+      );
+    case 'daily_only':
+      return getDocs(query(scoresRef, where('mode', '==', 'daily'), limit(100)));
+  }
+}
+
+async function runModeQuery(
+  scoresRef: ReturnType<typeof collection>,
+  mode: Exclude<ScoreMode, 'daily'>,
+  strategy: ModeQueryStrategy,
+  topN: number,
+) {
+  if (strategy === 'mode_score') {
+    return getDocs(
+      query(scoresRef, where('mode', '==', mode), orderBy('score', 'desc'), limit(topN)),
+    );
+  }
+  return getDocs(query(scoresRef, where('mode', '==', mode), limit(100)));
 }
 
 export async function fetchLeaderboard(
@@ -161,53 +210,38 @@ export async function fetchLeaderboard(
     try {
       let snap;
       if (mode === 'daily') {
-        try {
-          snap = await getDocs(
-            query(
-              scoresRef,
-              where('mode', '==', 'daily'),
-              where('dateKey', '==', dateKey),
-              orderBy('score', 'desc'),
-              limit(topN),
-            ),
-          );
-        } catch (err) {
-          if (!isIndexMissingError(err)) throw err;
-          warnIndexFallbackOnce('daily_date_score', 'daily + dateKey + score DESC');
+        const startIdx = DAILY_STRATEGY_ORDER.indexOf(resolvedDailyStrategy);
+        let lastErr: unknown;
+        for (let i = Math.max(0, startIdx); i < DAILY_STRATEGY_ORDER.length; i++) {
+          const strategy = DAILY_STRATEGY_ORDER[i];
           try {
-            snap = await getDocs(
-              query(scoresRef, where('mode', '==', 'daily'), orderBy('score', 'desc'), limit(100)),
-            );
-          } catch (err2) {
-            if (!isIndexMissingError(err2)) throw err2;
-            warnIndexFallbackOnce('daily_score', 'daily + score DESC');
-            try {
-              snap = await getDocs(
-                query(
-                  scoresRef,
-                  where('mode', '==', 'daily'),
-                  where('dateKey', '==', dateKey),
-                  limit(100),
-                ),
-              );
-            } catch (err3) {
-              if (!isIndexMissingError(err3)) throw err3;
-              warnIndexFallbackOnce('daily_date', 'daily + dateKey');
-              snap = await getDocs(query(scoresRef, where('mode', '==', 'daily'), limit(100)));
+            snap = await runDailyQuery(scoresRef, strategy, dateKey, topN);
+            resolvedDailyStrategy = strategy;
+            lastErr = undefined;
+            break;
+          } catch (err) {
+            if (!isIndexMissingError(err) || i === DAILY_STRATEGY_ORDER.length - 1) {
+              throw err;
             }
+            warnIndexFallbackOnce(strategy, `${strategy} missing composite index`);
+            lastErr = err;
           }
         }
+        if (!snap && lastErr) throw lastErr;
       } else {
+        const strategy = resolvedModeStrategies.get(mode) ?? 'mode_score';
         try {
-          snap = await getDocs(
-            query(scoresRef, where('mode', '==', mode), orderBy('score', 'desc'), limit(topN)),
-          );
+          snap = await runModeQuery(scoresRef, mode, strategy, topN);
+          resolvedModeStrategies.set(mode, strategy);
         } catch (err) {
-          if (!isIndexMissingError(err)) throw err;
+          if (strategy !== 'mode_score' || !isIndexMissingError(err)) throw err;
           warnIndexFallbackOnce(`${mode}_score`, `${mode} + score DESC`);
-          snap = await getDocs(query(scoresRef, where('mode', '==', mode), limit(100)));
+          snap = await runModeQuery(scoresRef, mode, 'mode_only', topN);
+          resolvedModeStrategies.set(mode, 'mode_only');
         }
       }
+
+      if (!snap) return [];
 
       const items = snap.docs
         .map((d) => mapDocToEntry(d.id, d.data() as Record<string, unknown>))
@@ -244,29 +278,38 @@ async function estimateRankViaCount(
   scoreId: string,
 ): Promise<number> {
   const scoresRef = collection(db, 'scores');
-  try {
-    const rankQuery =
-      mode === 'daily'
-        ? query(
-            scoresRef,
-            where('mode', '==', 'daily'),
-            where('dateKey', '==', dateKey),
-            where('score', '>', score),
-          )
-        : query(scoresRef, where('mode', '==', mode), where('score', '>', score));
-    const snap = await getCountFromServer(rankQuery);
-    return Math.max(1, snap.data().count + 1);
-  } catch (err) {
-    if (!isIndexMissingError(err)) {
-      console.warn('[Leaderboard] Count aggregation failed; estimating via Top 10 list.');
-    } else {
-      warnIndexFallbackOnce(`${mode}_rank_count`, `${mode} rank count aggregation`);
+  if (!rankCountIndexMissing) {
+    try {
+      const rankQuery =
+        mode === 'daily'
+          ? query(
+              scoresRef,
+              where('mode', '==', 'daily'),
+              where('dateKey', '==', dateKey),
+              where('score', '>', score),
+            )
+          : query(scoresRef, where('mode', '==', mode), where('score', '>', score));
+      const snap = await getCountFromServer(rankQuery);
+      return Math.max(1, snap.data().count + 1);
+    } catch (err) {
+      if (isIndexMissingError(err)) {
+        rankCountIndexMissing = true;
+        warnIndexFallbackOnce(`${mode}_rank_count`, `${mode} rank count aggregation`);
+      } else {
+        console.warn('[Leaderboard] Count aggregation failed; estimating via Top 10 list.');
+      }
     }
+  }
+
+  try {
     const top = await fetchLeaderboard(mode, { dateKey, topN: 10, force: true });
     const idx = top.findIndex((entry) => entry.id === scoreId);
     if (idx >= 0) return idx + 1;
     const higherCount = top.filter((entry) => entry.score > score).length;
     return higherCount + 1;
+  } catch {
+    // Score is already persisted; return 0 to indicate rank lookup could not complete.
+    return 0;
   }
 }
 
@@ -331,13 +374,14 @@ export async function submitLeaderboardScore(
       ownerUid,
       createdAt: serverTimestamp(),
     });
-    recordScoreSubmitted(Date.now());
-    clearLeaderboardCache(mode);
-    const estimatedRank = await estimateRankViaCount(mode, dateKey, score, scoreId);
-    return { id: scoreId, estimatedRank };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
+
+  recordScoreSubmitted(Date.now());
+  clearLeaderboardCache(mode);
+  const estimatedRank = await estimateRankViaCount(mode, dateKey, score, scoreId);
+  return { id: scoreId, estimatedRank };
 }
 
 export async function deleteLeaderboardScore(scoreId: string, mode: ScoreMode): Promise<void> {

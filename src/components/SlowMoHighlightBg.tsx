@@ -96,6 +96,8 @@ export function SlowMoHighlightBg({
 
         const cw = canvas.width;
         const ch = canvas.height;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.fillStyle = '#060f19';
         ctx.fillRect(0, 0, cw, ch);
         drawBlendedFrame(ctx, active.imgs, pos, cw, ch, zoom, alpha);

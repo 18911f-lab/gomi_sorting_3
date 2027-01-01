@@ -710,14 +710,14 @@ export class TrashDunkEngine {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           const curIdx = Math.max(0, PRACTICE_CATS.indexOf(this.practiceSelected ?? 'burn'));
           this.practiceSelected = PRACTICE_CATS[(curIdx + 3) % 4];
-          this.audio.playHoopLock();
+          this.audio.playWaSelect();
           this.emitHud();
           return;
         }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') {
           const curIdx = Math.max(0, PRACTICE_CATS.indexOf(this.practiceSelected ?? 'burn'));
           this.practiceSelected = PRACTICE_CATS[(curIdx + 1) % 4];
-          this.audio.playHoopLock();
+          this.audio.playWaSelect();
           this.emitHud();
           return;
         }
@@ -920,7 +920,11 @@ export class TrashDunkEngine {
     this.previewMode = false;
     const cfg = MODE_CONFIGS[this.mode];
     this.audio.unlock();
-    this.audio.playStart();
+    if (this.mode === 'practice') {
+      this.audio.playDojoStart();
+    } else {
+      this.audio.playStart();
+    }
 
     const targetCats = this.getActiveCategories(this.mode);
     if (
@@ -1151,6 +1155,26 @@ export class TrashDunkEngine {
 
   public playUiFlip() {
     this.audio.playUiFlip();
+  }
+
+  public playWaHover() {
+    this.audio.playWaHover();
+  }
+
+  public playWaSelect() {
+    this.audio.playWaSelect();
+  }
+
+  public playWaConfirm() {
+    this.audio.playWaConfirm();
+  }
+
+  public playWaBack() {
+    this.audio.playWaBack();
+  }
+
+  public playWaFlip() {
+    this.audio.playWaFlip();
   }
 
   public toggleAutoPickup() {
@@ -1542,6 +1566,7 @@ export class TrashDunkEngine {
     const cur = this.practiceCurrentItem;
     if (!cur) return;
     this.audio.unlock();
+    this.audio.playWaConfirm();
 
     const effCat = cur.sizeInfo.effectiveCategory;
     const isCorrect = effCat === cat;

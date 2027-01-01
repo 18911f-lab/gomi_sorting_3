@@ -342,12 +342,15 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
     return () => window.removeEventListener('keydown', onTitleKey, true);
   }, [hudPhase, titleView, anyModalOpen]);
 
-  // Tactile DS-style UI button SFX across the silent home screen & menus
+  // Tactile UI button SFX across the silent home screen & menus
+  // (automatically switches to Japanese wa-fu wooden clapper / koto / bamboo inside the Sorting Dojo!)
   useEffect(() => {
+    const isDojoContext = hudMode === 'practice' && (hudPhase === 'playing' || (hudPhase === 'title' && titleView === 'modes'));
     let lastHoverAt = 0;
     let lastHoveredBtn: Element | null = null;
     const onPointerOver = (e: PointerEvent) => {
-      if (hudPhase === 'playing' || e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse') return;
+      if (hudPhase === 'playing' && !isDojoContext) return;
       const target = e.target as HTMLElement | null;
       const btn = target?.closest('button');
       if (!btn || btn.disabled || btn.getAttribute('data-sfx') === 'none') {
@@ -359,7 +362,12 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       const now = performance.now();
       if (now - lastHoverAt < 65) return;
       lastHoverAt = now;
-      engineRef.current?.playUiHover();
+      const sfx = btn.getAttribute('data-sfx');
+      if (isDojoContext || sfx?.startsWith('wa')) {
+        engineRef.current?.playWaHover();
+      } else {
+        engineRef.current?.playUiHover();
+      }
     };
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -367,16 +375,40 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       if (!btn || btn.disabled) return;
       const sfx = btn.getAttribute('data-sfx');
       if (sfx === 'none') return;
+      if (sfx === 'wa-flip') {
+        engineRef.current?.playWaFlip();
+        return;
+      }
       if (sfx === 'flip') {
         engineRef.current?.playUiFlip();
         return;
       }
-      const label = `${btn.getAttribute('aria-label') ?? ''} ${btn.textContent ?? ''}`;
-      if (sfx === 'back' || /閉じる|戻る|キャンセル/.test(label)) {
-        engineRef.current?.playUiBack();
+      if (sfx === 'wa-confirm') {
+        engineRef.current?.playWaConfirm();
         return;
       }
-      engineRef.current?.playUiSelect();
+      if (sfx === 'wa-back') {
+        engineRef.current?.playWaBack();
+        return;
+      }
+      if (sfx === 'wa') {
+        engineRef.current?.playWaSelect();
+        return;
+      }
+      const label = `${btn.getAttribute('aria-label') ?? ''} ${btn.textContent ?? ''}`;
+      if (sfx === 'back' || /閉じる|戻る|キャンセル/.test(label)) {
+        if (isDojoContext) {
+          engineRef.current?.playWaBack();
+        } else {
+          engineRef.current?.playUiBack();
+        }
+        return;
+      }
+      if (isDojoContext) {
+        engineRef.current?.playWaSelect();
+      } else {
+        engineRef.current?.playUiSelect();
+      }
     };
     document.addEventListener('pointerover', onPointerOver, true);
     document.addEventListener('click', onClick, true);
@@ -384,7 +416,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       document.removeEventListener('pointerover', onPointerOver, true);
       document.removeEventListener('click', onClick, true);
     };
-  }, [hudPhase]);
+  }, [hudPhase, hudMode, titleView]);
 
   useEffect(() => {
     if (!dictOpen && !codexOpen && !dailyOpen && !leaderboardOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;

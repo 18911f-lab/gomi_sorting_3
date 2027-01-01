@@ -2664,6 +2664,59 @@ export class ArcadeAudio {
     this.noiseBurst(0.036, 1800, 3200, 0.016, 0.008);
   }
 
+  // ---- Japanese (Wa-fu) UI SFX for the Sorting Shoji Dojo & its mode card ----
+
+  public playWaHover() {
+    // Delicate bamboo/koto pluck tick (only after unlock)
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    this.tone(740, 784, 0.022, 'sine', 0.018, 0);
+    this.tone(1480, 1480, 0.02, 'triangle', 0.009, 0);
+  }
+
+  public playWaSelect() {
+    // Crisp wooden clapper / mokugyo "ka!" with gentle koto tail
+    this.unlock();
+    this.tone(620, 490, 0.044, 'triangle', 0.058, 0);
+    this.noiseBurst(0.026, 1280, 880, 0.038, 0);
+    this.tone(880, 880, 0.075, 'sine', 0.024, 0.012);
+  }
+
+  public playWaConfirm() {
+    // Hyoshigi wooden click + rising Yo-scale koto sparkle (D6)
+    this.unlock();
+    this.tone(740, 587.33, 0.046, 'triangle', 0.068, 0);
+    this.noiseBurst(0.032, 2100, 1500, 0.045, 0);
+    this.tone(1174.66, 1174.66, 0.095, 'sine', 0.032, 0.03);
+    this.tone(1760, 1760, 0.11, 'sine', 0.018, 0.055);
+  }
+
+  public playWaBack() {
+    // Soft hollow bamboo downward pop "koto"
+    this.unlock();
+    this.tone(587.33, 392, 0.062, 'triangle', 0.05, 0);
+    this.noiseBurst(0.024, 980, 620, 0.022, 0);
+  }
+
+  public playWaFlip() {
+    // Hinoki kifuda wood clack + soft sliding washi-paper whisper
+    this.unlock();
+    this.tone(840, 580, 0.038, 'triangle', 0.06, 0);
+    this.noiseBurst(0.026, 2200, 1600, 0.034, 0);
+    this.noiseBurst(0.088, 1500, 2600, 0.024, 0.018);
+  }
+
+  public playDojoStart() {
+    // Traditional double hyoshigi ("kan! ka-n!") + warm Yo-scale koto flourish (D5 - A5 - D6)
+    this.unlock();
+    this.tone(780, 620, 0.06, 'triangle', 0.072, 0);
+    this.noiseBurst(0.036, 2400, 1700, 0.052, 0);
+    this.tone(932, 740, 0.085, 'triangle', 0.082, 0.13);
+    this.noiseBurst(0.042, 2600, 1800, 0.06, 0.13);
+    this.tone(587.33, 587.33, 0.18, 'triangle', 0.048, 0.16);
+    this.tone(880, 880, 0.2, 'triangle', 0.046, 0.22);
+    this.tone(1174.66, 1174.66, 0.34, 'sine', 0.052, 0.28);
+  }
+
   public playPickup(gold: boolean) {
     this.tone(480, 820, 0.09, 'triangle', 0.085);
     if (gold) {

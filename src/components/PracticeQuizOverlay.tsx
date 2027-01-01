@@ -174,6 +174,7 @@ export function PracticeQuizOverlay({
               </div>
               <button
                 type="button"
+                data-sfx="wa-confirm"
                 onClick={(e) => {
                   e.stopPropagation();
                   e.currentTarget.blur();

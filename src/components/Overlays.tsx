@@ -195,7 +195,7 @@ export function TitleOverlay({
       {view === 'modes' && (
         <button
           type="button"
-          data-sfx="back"
+          data-sfx={isDojoSide ? 'wa-back' : 'back'}
           onClick={() => onChangeView('home')}
           className="fixed left-4 z-40 pointer-events-auto inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg bg-[#08131f]/88 hover:bg-slate-800 border border-white/15 text-sm font-bold text-white cursor-pointer shadow-lg transition-colors"
           style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))' }}
@@ -300,7 +300,7 @@ export function TitleOverlay({
           <div className="relative h-12 flex items-center justify-end pr-1 sm:pr-2 mb-1 z-20 pointer-events-none">
             <button
               data-tour="practice"
-              data-sfx="flip"
+              data-sfx="wa-flip"
               type="button"
               aria-hidden={isDojoSide}
               aria-label="裏・分別障子道場へ切り替える"
@@ -628,6 +628,7 @@ export function TitleOverlay({
                       <span className="font-wa font-bold text-[#efe3c8]">お題の登場演出</span>
                       <button
                         type="button"
+                        data-sfx="wa"
                         tabIndex={isDojoSide ? 0 : -1}
                         onClick={onToggleDojoPromptAnim}
                         className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
@@ -644,6 +645,7 @@ export function TitleOverlay({
                       <span className="font-wa font-bold text-[#efe3c8]">開始前の仙ネコ巻物</span>
                       <button
                         type="button"
+                        data-sfx="wa"
                         tabIndex={isDojoSide ? 0 : -1}
                         onClick={onToggleShowDojoScrollOnStart}
                         className={`px-2.5 py-1 rounded font-wa font-bold text-[11px] border cursor-pointer transition-colors whitespace-nowrap ${
@@ -661,6 +663,7 @@ export function TitleOverlay({
                 <div className="space-y-2">
                   <button
                     type="button"
+                    data-sfx="none"
                     tabIndex={isDojoSide ? 0 : -1}
                     onClick={onStart}
                     className="w-full py-3.5 px-6 rounded-xl bg-[#b83227] hover:bg-[#cc3c30] active:translate-y-0.5 border border-[#e5c46c] text-[#faf2de] font-wa font-black text-lg tracking-wider flex items-center justify-center gap-2 shadow-[0_5px_0_#591712] transition-all cursor-pointer whitespace-nowrap"
@@ -672,6 +675,7 @@ export function TitleOverlay({
                   {onStartRevenge && revengeCount > 0 ? (
                     <button
                       type="button"
+                      data-sfx="none"
                       tabIndex={isDojoSide ? 0 : -1}
                       onClick={onStartRevenge}
                       className="w-full py-2.5 px-4 rounded-xl bg-[#2f1712] hover:bg-[#432018] border border-amber-400/70 text-amber-200 font-wa font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"

@@ -27,19 +27,53 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    function isVerifiedUser() {
       return isSignedIn()
         && 'email_verified' in request.auth.token
-        && request.auth.token.email_verified == true
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
         && (
           // Sync with src/lib/firebase.ts -> ADMIN_EMAILS when adding 2-3 co-developers.
-          ('email' in request.auth.token && request.auth.token.email in [
+          ('email' in request.auth.token && request.auth.token.email.lower() in [
             'ktokmbk@gmail.com',
             '18911f@gmail.com',
             '17011f@gmail.com'
           ])
           || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         );
+    }
+
+    // Convert UTC server timestamp to JST (UTC+9) YYYY-MM-DD string
+    function jstDateKey(ts) {
+      let jst = ts + duration.value(9, 'h');
+      let y = string(jst.year());
+      let m = jst.month() < 10 ? '0' + string(jst.month()) : string(jst.month());
+      let d = jst.day() < 10 ? '0' + string(jst.day()) : string(jst.day());
+      return y + '-' + m + '-' + d;
+    }
+
+    // Synchronized strictly with firebase-blueprint.json -> entities.RateLimit
+    function isValidRateLimit(data, userId) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'lastScoreAt',
+          'lastReportAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'lastScoreAt',
+          'lastReportAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid == userId
+        && data.ownerUid.size() > 0
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.lastScoreAt is timestamp
+        && data.lastReportAt is timestamp;
     }
 
     // Synchronized strictly with firebase-blueprint.json -> entities.Report
@@ -76,13 +110,9 @@ service cloud.firestore {
         && data.status in ['open', 'resolved']
         && data.createdAt is timestamp
         && data.reporterUid is string
+        && data.reporterUid.size() > 0
         && data.reporterUid.size() <= 128
-        && data.reporterUid.matches('^(|[a-zA-Z0-9_\\-]+)$');
-    }
-
-    function isValidReporterIdentity(data) {
-      return (!isSignedIn() && data.reporterUid == '')
-        || (isSignedIn() && data.reporterUid == request.auth.uid);
+        && data.reporterUid.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     // Synchronized strictly with src/game/types.ts -> getRankThresholds(mode)
@@ -167,18 +197,16 @@ service cloud.firestore {
         && data.accuracy >= 0
         && data.accuracy <= 100
         && !(data.score == 0 && data.maxCombo > 0)
+        && !(data.score > 0 && data.maxCombo == 0)
+        && !(data.accuracy > 0 && data.maxCombo == 0)
         && data.catPresetId is string
         && data.catPresetId.size() <= 24
         && data.catPresetId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.ownerUid is string
+        && data.ownerUid.size() > 0
         && data.ownerUid.size() <= 128
-        && data.ownerUid.matches('^(|[a-zA-Z0-9_\\-]+)$')
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.createdAt is timestamp;
-    }
-
-    function isValidScoreOwner(data) {
-      return (!isSignedIn() && data.ownerUid == '')
-        || (isSignedIn() && data.ownerUid == request.auth.uid);
     }
 
     // Admin allowlist — completely locked from client SDK access
@@ -186,48 +214,89 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Public immutable leaderboard scores (no PII); admins can delete invalid entries
+    // Per-user cooldown ledger updated atomically with score/report writes
+    match /rateLimits/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidRateLimit(incoming(), userId)
+        && (
+          (incoming().lastScoreAt == request.time && incoming().lastReportAt == timestamp.date(2000, 1, 1))
+          || (incoming().lastReportAt == request.time && incoming().lastScoreAt == timestamp.date(2000, 1, 1))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidRateLimit(incoming(), userId)
+        && incoming().ownerUid == existing().ownerUid
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastScoreAt'])
+            && incoming().lastScoreAt == request.time
+            && request.time >= existing().lastScoreAt + duration.value(20, 's')
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastReportAt'])
+            && incoming().lastReportAt == request.time
+            && request.time >= existing().lastReportAt + duration.value(30, 's')
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Publicly readable immutable leaderboard scores; verified login + atomic 20s cooldown required to submit
     match /scores/{scoreId} {
       allow get: if isValidId(scoreId);
       allow list: if existing().mode in ['standard', 'hard', 'blitz', 'daily'];
 
-      allow create: if isValidId(scoreId)
+      allow create: if isVerifiedUser()
+        && isValidId(scoreId)
         && isValidScore(incoming())
+        && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time
-        && isValidScoreOwner(incoming());
+        && (incoming().mode != 'daily' || incoming().dateKey == jstDateKey(request.time))
+        && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid)).data.lastScoreAt == request.time;
 
       allow update: if false;
       allow delete: if isValidId(scoreId) && isAdmin();
     }
 
-    // Player reports — append-only dropbox for players, moderated by verified admins
+    // Player reports — verified login + atomic 30s cooldown required to submit; moderated by verified admins
     match /reports/{reportId} {
       allow get: if isValidId(reportId) && (
         isAdmin()
-        || (isSignedIn() && existing().reporterUid == request.auth.uid)
+        || (isVerifiedUser() && existing().reporterUid == request.auth.uid)
       );
 
       allow list: if isAdmin()
-        || (isSignedIn() && existing().reporterUid == request.auth.uid);
+        || (isVerifiedUser() && existing().reporterUid == request.auth.uid);
 
-      allow create: if isValidId(reportId)
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
         && isValidReport(incoming())
+        && incoming().reporterUid == request.auth.uid
         && incoming().status == 'open'
         && incoming().createdAt == request.time
-        && isValidReporterIdentity(incoming());
+        && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid)).data.lastReportAt == request.time;
 
-      allow update: if isSignedIn()
+      allow update: if isVerifiedUser()
         && isValidId(reportId)
         && isValidReport(incoming())
         && isAdmin()
         && incoming().createdAt == existing().createdAt
         && incoming().reporterUid == existing().reporterUid
         && (
-          (
-            existing().status == 'open'
-            && incoming().status == 'resolved'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
-          )
+          existing().status == 'open'
+          && incoming().status == 'resolved'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
         );
 
       allow delete: if isValidId(reportId) && isAdmin();

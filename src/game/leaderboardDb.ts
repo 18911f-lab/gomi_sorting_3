@@ -3,14 +3,15 @@ import {
   deleteDoc,
   doc,
   getCountFromServer,
+  getDoc,
   getDocs,
   limit,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
-  type Timestamp,
+  Timestamp,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -356,13 +357,24 @@ export async function submitLeaderboardScore(
     ? input.catPresetId.slice(0, 24)
     : 'calico';
 
-  const rawUid = auth.currentUser?.uid ?? '';
-  const ownerUid = SCORE_UID_PATTERN.test(rawUid) && rawUid.length <= 128 ? rawUid : '';
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('ランキング登録にはGoogleログインが必要です');
+  }
+  const rawUid = user.uid;
+  if (!SCORE_UID_PATTERN.test(rawUid) || rawUid.length === 0 || rawUid.length > 128) {
+    throw new Error('アカウント情報を確認できませんでした。ログインし直してください');
+  }
+  const ownerUid = rawUid;
 
   const scoreId = makeScoreId();
   const path = `scores/${scoreId}`;
+  const rlRef = doc(db, 'rateLimits', ownerUid);
+  const sentinelTs = Timestamp.fromMillis(Date.UTC(2000, 0, 1));
   try {
-    await setDoc(doc(db, 'scores', scoreId), {
+    const rlSnap = await getDoc(rlRef);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'scores', scoreId), {
       mode,
       dateKey,
       playerName: cleanName,
@@ -374,6 +386,16 @@ export async function submitLeaderboardScore(
       ownerUid,
       createdAt: serverTimestamp(),
     });
+    if (rlSnap.exists()) {
+      batch.update(rlRef, { lastScoreAt: serverTimestamp() });
+    } else {
+      batch.set(rlRef, {
+        ownerUid,
+        lastScoreAt: serverTimestamp(),
+        lastReportAt: sentinelTs,
+      });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

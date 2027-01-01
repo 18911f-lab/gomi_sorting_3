@@ -290,8 +290,10 @@ export interface HudSnapshot {
     officialCategory: string;
     shortDesc: string;
     tip: string;
+    hint: string;
     gold: boolean;
     scanned: boolean;
+    scanProgress: number;
     sizeCm: number;
     rulerMaxCm: number;
     measureProgress: number;
@@ -302,6 +304,7 @@ export interface HudSnapshot {
     officialCategory: string;
     shortDesc: string;
     tip: string;
+    hint: string;
     gold: boolean;
     progress: number;
     locked: boolean;

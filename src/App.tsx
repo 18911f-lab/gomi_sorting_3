@@ -5,7 +5,11 @@ import { PauseOverlay, ResultOverlay, TitleOverlay, type TitleView } from './com
 import { PracticeQuizOverlay } from './components/PracticeQuizOverlay';
 import { RulerMeasureUI } from './components/RulerMeasureUI';
 import { ScreenFxLayer } from './components/ScreenFxLayer';
-import { DOJO_SPOTLIGHT_STEPS, SpotlightTour } from './components/SpotlightTour';
+import {
+  DOJO_SPOTLIGHT_STEPS,
+  SpotlightTour,
+  TUTORIAL_MATCH_SPOTLIGHT_STEPS,
+} from './components/SpotlightTour';
 import { TutorialMatchHud } from './components/TutorialMatchHud';
 import { COMMUNITY_LINKS } from './game/communityLinks';
 
@@ -104,6 +108,8 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
     readStorageFlag(STORAGE_KEYS.practiceTourDone, false),
   );
   const [practiceTourOpen, setPracticeTourOpen] = useState(false);
+  const [tutorialTourOpen, setTutorialTourOpen] = useState(false);
+  const tutorialTourShownRef = useRef<boolean>(false);
   const [progress, setProgress] = useState<PlayerProgress>(() => loadPlayerProgress());
   const [dojoPromptAnim, setDojoPromptAnim] = useState<boolean>(() =>
     readStorageFlag(STORAGE_KEYS.dojoPromptAnim, true),
@@ -255,6 +261,19 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
     }
   }, [hudPhase, hudMode, hudPracticeKey, dojoScrollOpen, showDojoScrollOnStart, practiceTourDone, practiceTourOpen]);
 
+  const hudTutorialActive = Boolean(hud?.tutorialActive);
+  useEffect(() => {
+    if (hudPhase === 'title' || hudPhase === 'finished' || !hudTutorialActive) {
+      tutorialTourShownRef.current = false;
+      setTutorialTourOpen((prev) => (prev ? false : prev));
+      return;
+    }
+    if (hudPhase === 'playing' && !tutorialTourShownRef.current) {
+      tutorialTourShownRef.current = true;
+      setTutorialTourOpen(true);
+    }
+  }, [hudPhase, hudTutorialActive]);
+
   // Mid-game NEW BEST! hype toast when player overtakes their stored best score
   const hudScore = hud?.score ?? 0;
   const hudBestScore = hud?.bestScore ?? 0;
@@ -313,6 +332,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
     dancingCatOpen ||
     dojoScrollOpen ||
     practiceTourOpen ||
+    tutorialTourOpen ||
     onboardingMode !== 'closed';
 
   useEffect(() => {
@@ -419,7 +439,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
   }, [hudPhase, hudMode, titleView]);
 
   useEffect(() => {
-    if (!dictOpen && !codexOpen && !dailyOpen && !leaderboardOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && onboardingMode === 'closed') return;
+    if (!dictOpen && !codexOpen && !dailyOpen && !leaderboardOpen && !reportOpen && !catEditorOpen && !dancingCatOpen && !practiceTourOpen && !tutorialTourOpen && onboardingMode === 'closed') return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.defaultPrevented) return;
       if (reportOpen) {
@@ -444,6 +464,8 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       else if (dailyOpen) setDailyOpen(false);
       else if (practiceTourOpen) {
         handleClosePracticeTour();
+      } else if (tutorialTourOpen) {
+        setTutorialTourOpen(false);
       } else if (onboardingMode !== 'closed') {
         writeStorageFlag(STORAGE_KEYS.onboardingDone, true);
         setOnboardingMode('closed');
@@ -454,10 +476,10 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
     };
     window.addEventListener('keydown', onEsc, true);
     return () => window.removeEventListener('keydown', onEsc, true);
-  }, [dictOpen, codexOpen, dailyOpen, leaderboardOpen, reportOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, onboardingMode, handleClosePracticeTour]);
+  }, [dictOpen, codexOpen, dailyOpen, leaderboardOpen, reportOpen, catEditorOpen, dancingCatOpen, practiceTourOpen, tutorialTourOpen, onboardingMode, handleClosePracticeTour]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!hud || hud.phase !== 'playing' || dojoScrollOpen || practiceTourOpen) return;
+    if (!hud || hud.phase !== 'playing' || dojoScrollOpen || practiceTourOpen || tutorialTourOpen) return;
     if ((e.target as HTMLElement).closest('button')) return;
     if (hud.mode === 'practice') {
       if (hud.practiceStage === 'quiz' || hud.practiceStage === 'result') {
@@ -541,7 +563,6 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       (hud.summary.missCount === 0 && hud.summary.okCount >= 5))
       ? `${hud.summary.mode}-${hud.summary.score}-${hud.summary.okCount}-${hud.summary.maxCombo}`
       : null;
-  const showHintBadge = hud?.held && hud.held.scanned && !isPractice;
 
   const shakePx = isPlaying && hud ? hud.shakeAmount * hud.shakeAmount * 12 : 0;
   const shakeX = shakePx > 0.2 ? Math.sin(performance.now() * 0.09) * shakePx : 0;
@@ -624,29 +645,6 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
         </div>
       )}
 
-      {/* World-space goal labels above backboards */}
-      {hud &&
-        hud.phase !== 'title' &&
-        hud.goals.map(
-          (g) =>
-            g.screen.visible && (
-              <div
-                key={g.category}
-                className="fixed pointer-events-none z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap px-3 py-1 rounded-md bg-[#07131f]/90 border-b-4 flex items-center gap-1.5 text-sm font-black shadow-lg"
-                style={{
-                  left: clampX(g.screen.x, 48),
-                  top: Math.max(54, g.screen.y),
-                  borderColor: g.locked ? '#fde047' : CATEGORY_META[g.category].cssColor,
-                  color: g.locked ? '#fde047' : '#ffffff',
-                }}
-              >
-                <CategoryIcon category={g.category} />
-                {g.locked ? 'LOCK ' : ''}
-                {g.label}
-              </div>
-            ),
-        )}
-
       {/* Trash scan reticle & floating classification card */}
       {isPlaying && hud?.nearTrash && hud.nearTrash.screen.visible && (
         <>
@@ -663,7 +661,11 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
           />
           <div
             className={`fixed pointer-events-none z-20 -translate-x-1/2 -translate-y-full rounded-lg px-3 py-2 bg-[#07131f]/95 border text-left shadow-xl min-w-[196px] ${
-              hud.nearTrash.locked ? 'border-amber-300' : 'border-sky-400/80'
+              hud.nearTrash.locked
+                ? hud.nearTrash.hint
+                  ? 'border-amber-300'
+                  : 'border-slate-500/80'
+                : 'border-sky-400/80'
             }`}
             style={{
               left: clampX(hud.nearTrash.screen.x, 106),
@@ -676,32 +678,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
               )}
               <span>{hud.nearTrash.gold ? '黄金 ' : ''}{hud.nearTrash.name}</span>
             </div>
-            {hud.mode === 'practice' ? (
-              <div className="mt-0.5 text-[11px] font-bold text-sky-300 whitespace-nowrap">
-                拾って奥の4択ルームへ！
-              </div>
-            ) : hud.nearTrash.locked ? (
-              <div className="mt-0.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
-                <span className={CATEGORY_META[hud.nearTrash.category].textClass}>
-                  {hud.nearTrash.officialCategory}
-                </span>
-                <span className="text-slate-500">·</span>
-                <span className="text-slate-200 max-w-[168px] truncate">
-                  {hud.nearTrash.shortDesc}
-                </span>
-              </div>
-            ) : (
-              <div className="mt-1.5">
-                <div className="text-[11px] text-sky-300 font-bold mb-1">解析中…</div>
-                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full bg-amber-400"
-                    style={{ width: `${Math.round(hud.nearTrash.progress * 100)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="mt-2 pt-1.5 border-t border-white/10">
+            <div className="mt-1.5 pt-1.5 border-t border-white/10">
               <RulerMeasureUI
                 variant="arena"
                 compact
@@ -710,6 +687,40 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
                 progress={hud.nearTrash.measureProgress}
               />
             </div>
+            {hud.mode === 'practice' ? (
+              <div className="mt-1.5 pt-1.5 border-t border-white/10 text-[11px] font-bold text-sky-300 whitespace-nowrap">
+                拾って奥の4択ルームへ！
+              </div>
+            ) : hud.nearTrash.locked ? (
+              <div className="mt-1.5 pt-1.5 border-t border-white/10 text-[11px] font-bold leading-snug max-w-[200px]">
+                {hud.nearTrash.hint ? (
+                  <span className="text-amber-200">ヒント: {hud.nearTrash.hint}</span>
+                ) : (
+                  <span className="text-slate-400">ヒント未登録</span>
+                )}
+              </div>
+            ) : (
+              <div className="mt-1.5 pt-1.5 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold mb-1">
+                  <span className={hud.nearTrash.measureProgress < 1 ? 'text-slate-400' : 'text-sky-300'}>
+                    {hud.nearTrash.measureProgress < 1 ? 'サイズ計測後にヒント解析' : 'ヒントを解析中…'}
+                  </span>
+                  {hud.nearTrash.measureProgress >= 1 && (
+                    <span className="font-num text-[10px] text-amber-300 tabular-nums">
+                      {Math.round(hud.nearTrash.progress * 100)}%
+                    </span>
+                  )}
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.nearTrash.measureProgress < 1 ? 'bg-slate-600' : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${Math.round(hud.nearTrash.progress * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -978,40 +989,43 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
                     <div className="fever-bar h-full w-full" />
                   </div>
                 ) : (
-                  Array.from({ length: 5 }).map((_, i) => {
-                    const filled = i < hud.combo;
-                    return (
-                      <div
-                        key={i}
-                        className="h-1.5 flex-1 rounded-full overflow-hidden bg-black/55 border border-white/20"
-                      >
-                        {filled && (
-                          <div
-                            className="h-full w-full transition-all duration-150"
-                            style={{
-                              background:
-                                hud.combo >= 4
-                                  ? 'linear-gradient(90deg, #ff4fa3, #fde047)'
-                                  : hud.combo >= 3
-                                    ? 'linear-gradient(90deg, #f59e0b, #fde047)'
-                                    : 'linear-gradient(90deg, #38bdf8, #34d399)',
-                              boxShadow:
-                                hud.combo >= 3
-                                  ? '0 0 8px rgba(253,224,71,0.8)'
-                                  : '0 0 6px rgba(56,189,248,0.65)',
-                            }}
-                          />
-                        )}
-                      </div>
-                    );
-                  })
+                  (() => {
+                    const feverMax = hud.tutorialSteps?.feverThreshold ?? 5;
+                    return Array.from({ length: feverMax }).map((_, i) => {
+                      const filled = i < hud.combo;
+                      return (
+                        <div
+                          key={i}
+                          className="h-1.5 flex-1 rounded-full overflow-hidden bg-black/55 border border-white/20"
+                        >
+                          {filled && (
+                            <div
+                              className="h-full w-full transition-all duration-150"
+                              style={{
+                                background:
+                                  hud.combo >= feverMax - 1
+                                    ? 'linear-gradient(90deg, #ff4fa3, #fde047)'
+                                    : hud.combo >= Math.max(1, feverMax - 2)
+                                      ? 'linear-gradient(90deg, #f59e0b, #fde047)'
+                                      : 'linear-gradient(90deg, #38bdf8, #34d399)',
+                                boxShadow:
+                                  hud.combo >= Math.max(1, feverMax - 2)
+                                    ? '0 0 8px rgba(253,224,71,0.8)'
+                                    : '0 0 6px rgba(56,189,248,0.65)',
+                              }}
+                            />
+                          )}
+                        </div>
+                      );
+                    });
+                  })()
                 )}
               </div>
             )}
 
             {/* Held item readout (hidden in Shoji Dojo where current item is framed in header card) */}
             {!isPractice && (
-              <div className="mt-1.5 flex flex-col gap-1.5">
+              <div data-tutorial-tour="held" className="mt-1.5 flex flex-col gap-1.5 w-fit">
                 <div
                   className="text-xs sm:text-sm font-bold text-slate-100 flex items-center gap-1.5"
                   style={{ textShadow: '0 1px 4px #000' }}
@@ -1026,19 +1040,6 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
                         {hud.held.gold ? '黄金 ' : ''}
                         {hud.held.name}
                       </span>
-                      {showHintBadge && (
-                        <>
-                          <span className="text-slate-500">·</span>
-                          <span className={CATEGORY_META[hud.held.category].textClass}>
-                            {CATEGORY_META[hud.held.category].label}
-                            {hud.hoopCount === 2
-                              ? hud.goals[0]?.category === hud.held.category
-                                ? '(左)'
-                                : '(右)'
-                              : ''}
-                          </span>
-                        </>
-                      )}
                     </>
                   ) : (
                     <span className="text-slate-300">手ぶら</span>
@@ -1053,9 +1054,40 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
                       maxCm={hud.held.rulerMaxCm}
                       progress={hud.held.measureProgress}
                     />
+                    {hud.held.scanned ? (
+                      <div className="mt-1.5 pt-1 border-t border-white/10 text-[10px] font-bold leading-snug max-w-[200px]">
+                        {hud.held.hint ? (
+                          <span className="text-amber-200">ヒント: {hud.held.hint}</span>
+                        ) : (
+                          <span className="text-slate-400">ヒント未登録</span>
+                        )}
+                      </div>
+                    ) : hud.held.measureProgress >= 1 ? (
+                      <div className="mt-1.5 pt-1 border-t border-white/10">
+                        <div className="flex items-center justify-between gap-2 text-[9px] font-bold mb-0.5">
+                          <span className="text-sky-300">ヒント解析中…</span>
+                          <span className="font-num text-amber-300 tabular-nums">
+                            {Math.round(hud.held.scanProgress * 100)}%
+                          </span>
+                        </div>
+                        <div className="h-1 w-full rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-amber-400 transition-[width] duration-75"
+                            style={{ width: `${Math.round(hud.held.scanProgress * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </div>
+            )}
+            {isPlaying && !inPracticeQuiz && hud.tutorialActive && hud.tutorialSteps && (
+              <TutorialMatchHud
+                steps={hud.tutorialSteps}
+                autoPickup={hud.autoPickup}
+                onSkipToDojo={() => engineRef.current?.finishTutorialEarly()}
+              />
             )}
           </div>
 
@@ -1207,14 +1239,6 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       {/* Bottom controls during gameplay (hidden while inside Practice 4-panel quiz room) */}
       {isPlaying && hud && !inPracticeQuiz && (
         <>
-          {hud.tutorialActive && hud.tutorialSteps && (
-            <TutorialMatchHud
-              steps={hud.tutorialSteps}
-              autoPickup={hud.autoPickup}
-              onSkipToDojo={() => engineRef.current?.finishTutorialEarly()}
-            />
-          )}
-
           {/* Compact unobtrusive keyboard hint strip */}
           <div
             className="hidden sm:block fixed left-5 z-10 pointer-events-none text-xs font-bold text-slate-200/80 transition-opacity duration-500"
@@ -1229,6 +1253,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
 
           {/* Stamina + Action buttons */}
           <div
+            data-tutorial-tour="actions"
             className="fixed left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none"
             style={{ bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))' }}
           >
@@ -1495,6 +1520,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
       {hud?.phase === 'paused' && (
         <PauseOverlay
           isPractice={hud.mode === 'practice'}
+          isTutorial={Boolean(hud.tutorialActive)}
           dojoPromptAnim={dojoPromptAnim}
           onToggleDojoPromptAnim={toggleDojoPromptAnim}
           autoPickup={hud.autoPickup}
@@ -1505,6 +1531,10 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
             engineRef.current?.setPaused(false);
             setPracticeTourOpen(true);
           }}
+          onOpenTutorialGuide={() => {
+            engineRef.current?.setPaused(false);
+            setTutorialTourOpen(true);
+          }}
           onOpenScroll={() => {
             setDojoScrollMode('peek');
             engineRef.current?.setPaused(false);
@@ -1513,11 +1543,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
           onResume={() => engineRef.current?.setPaused(false)}
           onFinish={() => engineRef.current?.finishPractice()}
           onRestart={() => {
-            if (hud.tutorialActive) {
-              engineRef.current?.startTutorialMatch();
-            } else {
-              engineRef.current?.startGame(hud.mode);
-            }
+            engineRef.current?.restartCurrentMode();
           }}
           onTitle={() => engineRef.current?.returnToTitle()}
         />
@@ -1531,6 +1557,17 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
           finishLabel="修行スタート"
           showStartButton={false}
           onFinish={() => handleClosePracticeTour()}
+        />
+      )}
+
+      {isPlaying && !isPractice && hud?.tutorialActive && tutorialTourOpen && (
+        <SpotlightTour
+          steps={TUTORIAL_MATCH_SPOTLIGHT_STEPS}
+          theme="arena"
+          ariaLabel="お試し試合ガイド"
+          finishLabel="試合スタート"
+          showStartButton={false}
+          onFinish={() => setTutorialTourOpen(false)}
         />
       )}
 
@@ -1553,11 +1590,7 @@ function GameApp({ onOpenAssetReview, ogpMode = false }: { onOpenAssetReview: ()
           catPresetId={catConfig.presetId ?? undefined}
           equippedTitle={codexSummary.equippedTitle}
           onReplay={() => {
-            if (hud.summary?.isTutorial) {
-              engineRef.current?.startTutorialMatch();
-            } else {
-              engineRef.current?.startGame(hud.mode);
-            }
+            engineRef.current?.restartCurrentMode();
           }}
           onTitle={() => engineRef.current?.returnToTitle()}
           onOpenDict={() => setDictOpen(true)}

@@ -4425,3 +4425,18 @@ export const SHIBUYA_ALL_ITEMS: ShibuyaCatalogItem[] = [
     "notes": "使い切り、別袋に入れ「キケン」と表示"
   }
 ];
+
+// Synced from the optional `hint` column in data/shibuya_gomi_bunbetsu.csv via `npm run data:sync`.
+export const SHIBUYA_ITEM_HINTS: Record<string, string> = {};
+
+export function getShibuyaItemHint(itemName: string, tip?: string): string {
+  const direct = SHIBUYA_ITEM_HINTS[itemName];
+  if (direct && direct.trim()) return direct.trim();
+  const match = /公式表記「([^」]+)」/.exec(tip ?? '');
+  if (match) {
+    const ref = SHIBUYA_ITEM_HINTS[match[1]];
+    if (ref && ref.trim()) return ref.trim();
+  }
+  return '';
+}
+

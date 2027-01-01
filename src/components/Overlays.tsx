@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Flag, Flame, HelpCircle, Info, Loader2, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Sparkles, Trophy } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { ArrowLeft, ArrowLeftRight, Award, BookOpen, CalendarCheck2, Cat, Check, Copy, Download, Eye, EyeOff, Flag, Flame, HelpCircle, Info, Loader2, LogIn, Music2, Pause, Play, RotateCcw, ScrollText, Share2, Sparkles, Trophy } from 'lucide-react';
+import { auth, signInWithGoogle } from '../lib/firebase';
 import { PWAInstallButton } from './PWAInstallButton';
 import { type DailyOverview, formatDailyDateShort, getDailyStagePair } from '../game/daily';
 import { syncCodexFromLeaderboard } from '../game/achievements';
@@ -700,6 +702,7 @@ export function TitleOverlay({
 
 interface PauseOverlayProps {
   isPractice?: boolean;
+  isTutorial?: boolean;
   dojoPromptAnim?: boolean;
   onToggleDojoPromptAnim?: () => void;
   autoPickup?: boolean;
@@ -707,6 +710,7 @@ interface PauseOverlayProps {
   onToggleAutoPickup?: () => void;
   onToggleVibrate?: () => void;
   onOpenDojoGuide?: () => void;
+  onOpenTutorialGuide?: () => void;
   onOpenScroll?: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -716,6 +720,7 @@ interface PauseOverlayProps {
 
 export function PauseOverlay({
   isPractice,
+  isTutorial,
   dojoPromptAnim = true,
   onToggleDojoPromptAnim,
   autoPickup = false,
@@ -723,6 +728,7 @@ export function PauseOverlay({
   onToggleAutoPickup,
   onToggleVibrate,
   onOpenDojoGuide,
+  onOpenTutorialGuide,
   onOpenScroll,
   onResume,
   onRestart,
@@ -814,6 +820,15 @@ export function PauseOverlay({
               道場の遊び方ガイドを見る
             </button>
           )}
+          {isTutorial && onOpenTutorialGuide && (
+            <button
+              type="button"
+              onClick={onOpenTutorialGuide}
+              className="w-full py-2 px-4 rounded-xl bg-sky-900/80 hover:bg-sky-800 border border-sky-400/50 text-sky-100 font-bold text-sm cursor-pointer whitespace-nowrap"
+            >
+              お試し試合のガイドを見る
+            </button>
+          )}
           {isPractice && onOpenScroll && (
             <button
               type="button"
@@ -898,6 +913,16 @@ export function ResultOverlay({
   const [rankBeatPb, setRankBeatPb] = useState(false);
   const [rankNewCostumes, setRankNewCostumes] = useState<string[]>([]);
   const [rankNewTitles, setRankNewTitles] = useState<string[]>([]);
+  const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setAuthUser(u);
+      setAuthReady(true);
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     setHighlightIdx(0);
@@ -916,7 +941,19 @@ export function ResultOverlay({
     }
   }, [playerName]);
 
+  const isVerifiedSignedIn = Boolean(authUser && authUser.emailVerified);
   const canRegisterScore = !summary.isTutorial && isScoreMode(summary.mode) && summary.score > 0;
+
+  const handleRankSignIn = async () => {
+    setRankError('');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('popup-closed-by-user')) return;
+      setRankSubmitState('error');
+      setRankError('ログインに失敗しました。ポップアップ設定をご確認ください。');
+    }
+  };
 
   const handleSubmitRanking = async () => {
     if (!canRegisterScore || !isScoreMode(summary.mode) || rankSubmitState === 'sending' || rankSubmitState === 'sent') return;
@@ -960,9 +997,11 @@ export function ResultOverlay({
       setRankError(
         msg.includes('Quota exceeded')
           ? '本日の無料登録上限に達しました'
-          : msg.includes('待ってから')
+          : msg.includes('待ってから') || msg.includes('ログインが必要')
             ? msg
-            : '登録に失敗しました。時間をおいてお試しください',
+            : msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')
+              ? '登録が許可されませんでした。少し時間をおいてお試しください（連投制限20秒）'
+              : '登録に失敗しました。時間をおいてお試しください',
       );
     }
   };
@@ -1536,6 +1575,21 @@ export function ResultOverlay({
                       </button>
                     </div>
                   )}
+                </div>
+              ) : !isVerifiedSignedIn ? (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    disabled={!authReady}
+                    onClick={() => void handleRankSignIn()}
+                    className="w-full py-2 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    Googleでログインしてランキング登録
+                  </button>
+                  <p className="text-[10px] font-bold text-slate-400 text-center">
+                    ※未ログインでもプレイ・ランキング閲覧はそのまま楽しめます
+                  </p>
                 </div>
               ) : (
                 <div className="flex items-center gap-2">

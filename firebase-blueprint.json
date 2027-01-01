@@ -2,7 +2,7 @@
   "entities": {
     "Report": {
       "title": "Report",
-      "description": "Player-submitted feedback for sorting errors, bugs, or feature ideas (no PII stored).",
+      "description": "Authenticated player-submitted feedback for sorting errors, bugs, or feature ideas (no PII stored).",
       "type": "object",
       "properties": {
         "kind": {
@@ -38,9 +38,10 @@
         },
         "reporterUid": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
-          "description": "Authenticated submitter UID, or empty string for guest reports."
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated verified submitter UID."
         }
       },
       "required": ["kind", "itemName", "message", "env", "status", "createdAt", "reporterUid"]
@@ -65,7 +66,7 @@
     },
     "Score": {
       "title": "Score",
-      "description": "Public leaderboard entry for match modes and daily stages (no PII stored).",
+      "description": "Public leaderboard entry submitted by a verified signed-in player (no PII stored).",
       "type": "object",
       "properties": {
         "mode": {
@@ -78,7 +79,7 @@
           "minLength": 10,
           "maxLength": 10,
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "Local YYYY-MM-DD date key for daily stage filtering."
+          "description": "JST YYYY-MM-DD date key (must match server JST date for daily mode)."
         },
         "playerName": {
           "type": "string",
@@ -111,9 +112,10 @@
         },
         "ownerUid": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
-          "description": "Authenticated submitter UID, or empty string for guest entries."
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated verified submitter UID."
         },
         "createdAt": {
           "type": "string",
@@ -122,12 +124,37 @@
         }
       },
       "required": ["mode", "dateKey", "playerName", "score", "rank", "maxCombo", "accuracy", "catPresetId", "ownerUid", "createdAt"]
+    },
+    "RateLimit": {
+      "title": "RateLimit",
+      "description": "Per-user server-timestamp ledger enforcing atomic cooldowns for score and report submissions.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner user UID matching document ID."
+        },
+        "lastScoreAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's last score submission."
+        },
+        "lastReportAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's last report submission."
+        }
+      },
+      "required": ["ownerUid", "lastScoreAt", "lastReportAt"]
     }
   },
   "firestore": {
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/Report" },
-      "description": "Append-only public report dropbox; only admins (or the signed-in submitter for their own docs) can read. Only admins can resolve or delete."
+      "description": "Append-only verified-user report dropbox with atomic 30s rate limit; only admins (or the submitter for their own docs) can read."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/Admin" },
@@ -135,7 +162,11 @@
     },
     "/scores/{scoreId}": {
       "schema": { "$ref": "#/entities/Score" },
-      "description": "Public immutable leaderboard entries for standard, hard, blitz, and daily modes. Admins can delete invalid entries."
+      "description": "Publicly readable immutable leaderboard entries; writes require verified Google login, atomic 20s rate limit, and exact JST dateKey for daily mode."
+    },
+    "/rateLimits/{userId}": {
+      "schema": { "$ref": "#/entities/RateLimit" },
+      "description": "Private per-user cooldown timestamps updated atomically in the same batch as score/report creation."
     }
   }
 }

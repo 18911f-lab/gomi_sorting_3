@@ -2673,12 +2673,144 @@ export class ArcadeAudio {
     this.tone(1480, 1480, 0.02, 'triangle', 0.009, 0);
   }
 
+  private hyoshigiStrike(ctx: AudioContext, t0: number, freq: number, vol: number) {
+    // Hardwood bar partials (inharmonic ratios typical of dense kashi/rosewood clappers)
+    const partials: readonly [number, number, number][] = [
+      [freq, 0.42, 0.085],
+      [freq * 1.54, 0.62, 0.072],
+      [freq * 2.38, 0.36, 0.048],
+      [freq * 3.22, 0.18, 0.032],
+    ];
+    for (const [hz, ratio, dur] of partials) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz * 1.035, t0);
+      osc.frequency.exponentialRampToValueAtTime(hz, t0 + 0.012);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol * ratio, t0 + 0.0016);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+    // Crisp percussive wood-on-wood transient crack
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(freq * 2.15, t0);
+      bp.frequency.exponentialRampToValueAtTime(freq * 1.45, t0 + 0.028);
+      bp.Q.value = 2.6;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol * 0.95, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.03);
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(t0);
+      src.stop(t0 + 0.045);
+    }
+  }
+
+  private taikoHit(ctx: AudioContext, t0: number, strength: number, dur: number, pitchScale: number) {
+    // Master lowpass keeps the barrel warm and prevents harsh synth fizz
+    const bodyOut = ctx.createBiquadFilter();
+    bodyOut.type = 'lowpass';
+    bodyOut.frequency.setValueAtTime(420, t0);
+    bodyOut.frequency.exponentialRampToValueAtTime(190, t0 + Math.min(dur, 0.35));
+    bodyOut.Q.value = 0.7;
+    bodyOut.connect(ctx.destination);
+
+    // 1) Cavernous barrel sub-fundamental (deep chest thump)
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118 * pitchScale, t0);
+    sub.frequency.exponentialRampToValueAtTime(60 * pitchScale, t0 + 0.065);
+    sub.frequency.exponentialRampToValueAtTime(51 * pitchScale, t0 + dur);
+    subGain.gain.setValueAtTime(0.0001, t0);
+    subGain.gain.linearRampToValueAtTime(0.42 * strength, t0 + 0.006);
+    subGain.gain.exponentialRampToValueAtTime(0.16 * strength, t0 + dur * 0.28);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    sub.connect(subGain);
+    subGain.connect(bodyOut);
+    sub.start(t0);
+    sub.stop(t0 + dur + 0.04);
+
+    // 2) Coupled circular drumhead mode (~1.58x Bessel overtone; reads clearly on phone speakers)
+    const head = ctx.createOscillator();
+    const headGain = ctx.createGain();
+    head.type = 'triangle';
+    head.frequency.setValueAtTime(192 * pitchScale, t0);
+    head.frequency.exponentialRampToValueAtTime(104 * pitchScale, t0 + 0.075);
+    head.frequency.exponentialRampToValueAtTime(92 * pitchScale, t0 + dur * 0.65);
+    headGain.gain.setValueAtTime(0.0001, t0);
+    headGain.gain.linearRampToValueAtTime(0.2 * strength, t0 + 0.005);
+    headGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 0.62);
+    head.connect(headGain);
+    headGain.connect(bodyOut);
+    head.start(t0);
+    head.stop(t0 + dur * 0.65 + 0.03);
+
+    // 3) Secondary barrel rim resonance for rich wooden depth
+    const wood = ctx.createOscillator();
+    const woodGain = ctx.createGain();
+    wood.type = 'sine';
+    wood.frequency.setValueAtTime(152 * pitchScale, t0);
+    wood.frequency.exponentialRampToValueAtTime(118 * pitchScale, t0 + 0.14);
+    woodGain.gain.setValueAtTime(0.0001, t0);
+    woodGain.gain.linearRampToValueAtTime(0.11 * strength, t0 + 0.004);
+    woodGain.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.min(dur * 0.42, 0.28));
+    wood.connect(woodGain);
+    woodGain.connect(bodyOut);
+    wood.start(t0);
+    wood.stop(t0 + Math.min(dur * 0.42, 0.28) + 0.03);
+
+    // 4) Bachi strike on taut cowhide skin (low-mid leather thwack + crisp stick slap)
+    if (this.noiseBuffer) {
+      const thwack = ctx.createBufferSource();
+      thwack.buffer = this.noiseBuffer;
+      const thwackBp = ctx.createBiquadFilter();
+      thwackBp.type = 'bandpass';
+      thwackBp.frequency.setValueAtTime(340, t0);
+      thwackBp.frequency.exponentialRampToValueAtTime(165, t0 + 0.055);
+      thwackBp.Q.value = 1.3;
+      const thwackGain = ctx.createGain();
+      thwackGain.gain.setValueAtTime(0.24 * strength, t0);
+      thwackGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
+      thwack.connect(thwackBp);
+      thwackBp.connect(thwackGain);
+      thwackGain.connect(ctx.destination);
+      thwack.start(t0);
+      thwack.stop(t0 + 0.08);
+
+      const slap = ctx.createBufferSource();
+      slap.buffer = this.noiseBuffer;
+      const slapBp = ctx.createBiquadFilter();
+      slapBp.type = 'bandpass';
+      slapBp.frequency.setValueAtTime(1320, t0);
+      slapBp.frequency.exponentialRampToValueAtTime(680, t0 + 0.02);
+      slapBp.Q.value = 1.8;
+      const slapGain = ctx.createGain();
+      slapGain.gain.setValueAtTime(0.095 * strength, t0);
+      slapGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.022);
+      slap.connect(slapBp);
+      slapBp.connect(slapGain);
+      slapGain.connect(ctx.destination);
+      slap.start(t0);
+      slap.stop(t0 + 0.035);
+    }
+  }
+
   public playWaSelect() {
-    // Crisp wooden clapper / mokugyo "ka!" with gentle koto tail
+    // Crisp hyoshigi (拍子木) wooden clapper strike
     this.unlock();
-    this.tone(620, 490, 0.044, 'triangle', 0.058, 0);
-    this.noiseBurst(0.026, 1280, 880, 0.038, 0);
-    this.tone(880, 880, 0.075, 'sine', 0.024, 0.012);
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.hyoshigiStrike(ctx, ctx.currentTime, 1380, 0.16);
   }
 
   public playWaConfirm() {
@@ -2706,15 +2838,15 @@ export class ArcadeAudio {
   }
 
   public playDojoStart() {
-    // Traditional double hyoshigi ("kan! ka-n!") + warm Yo-scale koto flourish (D5 - A5 - D6)
+    // Ceremonial o-daiko (大太鼓) double strike: "Do-Don!" (ドドン！)
     this.unlock();
-    this.tone(780, 620, 0.06, 'triangle', 0.072, 0);
-    this.noiseBurst(0.036, 2400, 1700, 0.052, 0);
-    this.tone(932, 740, 0.085, 'triangle', 0.082, 0.13);
-    this.noiseBurst(0.042, 2600, 1800, 0.06, 0.13);
-    this.tone(587.33, 587.33, 0.18, 'triangle', 0.048, 0.16);
-    this.tone(880, 880, 0.2, 'triangle', 0.046, 0.22);
-    this.tone(1174.66, 1174.66, 0.34, 'sine', 0.052, 0.28);
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    // First hit: tighter preparatory "ドッ"
+    this.taikoHit(ctx, t0, 0.72, 0.28, 1.06);
+    // Second hit: heavy booming "ドーーーン！"
+    this.taikoHit(ctx, t0 + 0.15, 1.0, 0.92, 0.98);
   }
 
   public playPickup(gold: boolean) {

@@ -1,42 +1,33 @@
 # Security Specification — 分別ダンク DX (Firestore)
 
 ## 1. Data Invariants
-- `/reports/{reportId}` stores anonymous or signed-in player reports with NO PII (no email, phone, or address).
-- Every `create` on `/reports/{reportId}` MUST:
-  - Have a valid document ID matching `^[a-zA-Z0-9_\-]+$` (length <= 128).
-  - Contain exactly the required schema keys (`kind`, `itemName`, `message`, `env`, `status`, `createdAt`, `reporterUid`).
-  - Set `status` to `'open'` and `createdAt` to `request.time`.
-  - Set `reporterUid` to `''` for guests, or strictly `request.auth.uid` for signed-in users.
-- Reading (`get`, `list`) `/reports` is strictly restricted to verified admins (`isAdmin()`) or the authenticated submitter querying their own `reporterUid`.
-- Updating `/reports/{reportId}` is strictly restricted to verified admins (`isAdmin()`) transitioning `status` from `'open'` to `'resolved'` only; once `'resolved'`, the document is terminal and locked from further updates.
-- Deleting `/reports/{reportId}` is strictly restricted to verified admins (`isAdmin()`).
-- `/admins/{adminId}` is completely locked (`allow read, write: if false;`) from all client SDK calls.
-- All other paths default-deny via `match /{document=**} { allow read, write: if false; }`.
+- Guests (unauthenticated users) can **play the game** and **read** the public `/scores` leaderboard, but **cannot write** to `/scores`, `/reports`, or `/rateLimits`.
+- All write operations by regular players require a verified signed-in Google account (`request.auth != null && request.auth.token.email_verified == true`).
+- `/reports/{reportId}` stores player reports with NO PII (no email, phone, or address).
+  - Every `create` requires `isValidId(reportId)`, exact schema keys, `status == 'open'`, `createdAt == request.time`, `reporterUid == request.auth.uid`, and an atomic update to `/rateLimits/{uid}` setting `lastReportAt == request.time` (>= 30s after previous).
+  - `get` / `list` restricted to verified admins (`isAdmin()`) or the owner (`reporterUid == request.auth.uid`).
+  - `update` restricted to verified admins transitioning `status` from `'open'` to `'resolved'` only; terminal once `'resolved'`.
+  - `delete` restricted to verified admins.
+- `/scores/{scoreId}` stores publicly readable immutable leaderboard entries with NO PII.
+  - Every `create` requires `isValidId(scoreId)`, exact schema keys, `ownerUid == request.auth.uid`, `createdAt == request.time`, exact rank match (`isValidScoreRank`), combo consistency (`score > 0 => maxCombo >= 1`, `accuracy > 0 => maxCombo >= 1`, `score == 0 => maxCombo == 0`), exact server JST `dateKey` for `daily` mode, and an atomic update to `/rateLimits/{uid}` setting `lastScoreAt == request.time` (>= 20s after previous).
+  - `update` is forbidden; `delete` restricted to verified admins.
+- `/rateLimits/{userId}` stores only `{ ownerUid, lastScoreAt, lastReportAt }`.
+  - `get` only by verified owner (`userId == request.auth.uid`); `list` and `delete` forbidden.
+  - `create` requires one timestamp == `request.time` and the other == sentinel `2000-01-01T00:00:00Z`.
+  - `update` allows only changing `lastScoreAt` (with >= 20s elapsed) OR `lastReportAt` (with >= 30s elapsed), strictly set to `request.time`.
+- `/admins/{adminId}` is completely locked (`allow read, write: if false;`).
+- All other paths default-deny.
 
-## 2. The "Dirty Dozen" Adversarial Payloads
-1. **Shadow Field Injection on Create**: `{ ...validReport, isAdmin: true }` -> DENIED (`hasOnly` check).
-2. **Pre-Resolved Status on Create**: `{ ...validReport, status: "resolved" }` -> DENIED (`status == 'open'`).
-3. **Spoofed Past Timestamp on Create**: `{ ...validReport, createdAt: "2020-01-01T00:00:00Z" }` -> DENIED (`createdAt == request.time`).
-4. **Spoofed Reporter UID on Create (Guest)**: `{ ...validReport, reporterUid: "victim-uid" }` -> DENIED (`reporterUid == ''` when unauthenticated).
-5. **Spoofed Reporter UID on Create (Signed-In Other User)**: `{ ...validReport, reporterUid: "other-uid" }` -> DENIED (`reporterUid == request.auth.uid`).
-6. **Oversized Message (> 600 chars)**: `{ ...validReport, message: "a".repeat(601) }` -> DENIED (`message.size() <= 600`).
-7. **Empty/Short Message (< 4 chars)**: `{ ...validReport, message: "abc" }` -> DENIED (`message.size() >= 4`).
-8. **Invalid Kind Enum**: `{ ...validReport, kind: "spam" }` -> DENIED (`kind in ['sorting', 'bug', 'idea']`).
-9. **ID Poisoning on Create**: document ID `bad/id$with*chars` or >128 chars -> DENIED (`isValidId(reportId)`).
-10. **Unverified Admin Email Spoof**: read `/reports` with `email: "ktokmbk@gmail.com"` and `email_verified: false` -> DENIED (`email_verified == true`).
-11. **Non-Admin Blanket List / PII Scraping**: `list /reports` without `where('reporterUid', '==', uid)` -> DENIED (`isAdmin() || resource.data.reporterUid == request.auth.uid`).
-12. **Terminal State Re-open / Field Tampering on Update**: admin changes `message` or flips `'resolved'` back to `'open'` -> DENIED (`affectedKeys().hasOnly(['status']) && existing().status == 'open' && incoming().status == 'resolved'`).
-
-## 3. Role Mapping
-- Master allowlist: `/admins/{adminId}` (console-managed) + bootstrapped verified emails (`ktokmbk@gmail.com`, `18911f@gmail.com`, `17011f@gmail.com`).
-- Guests & Players: append-only `create` on `/reports/{reportId}` (with signed-in players also able to read their own submitted reports).
-- Admins: full moderation (`get`, `list`, resolve `update`, `delete`) on `/reports/{reportId}` and `delete` moderation on `/scores/{scoreId}`.
-
-## 4. Leaderboard (`/scores/{scoreId}`) Invariants
-- No PII stored (display nickname, mode, YYYY-MM-DD dateKey, score, rank, maxCombo, accuracy, catPresetId, ownerUid, server createdAt).
-- Scores are strictly immutable (`allow update: if false;`) and bounded (`0 <= score <= 50000`, `0 <= maxCombo <= 200`, `0 <= accuracy <= 100`, `1 <= playerName <= 16` non-whitespace).
-- `rank` must match the exact threshold table in `src/game/types.ts -> getRankThresholds(mode)` for the submitted `mode` and `score` (`isValidScoreRank`).
-- Zero-score submissions cannot report `maxCombo > 0`.
-- Signed-in users must attribute `ownerUid == request.auth.uid` (and `reporterUid == request.auth.uid` on `/reports`); guests must send empty strings (`''`).
-- Public `list` rules explicitly validate `resource.data.mode in ['standard', 'hard', 'blitz', 'daily']`.
-- Only verified admins can `delete` entries.
+## 2. Adversarial Payloads
+1. **Guest Score/Report Write**: unauthenticated `create` on `/scores` or `/reports` -> DENIED (`isVerifiedUser()`).
+2. **Unverified Email Write**: `email_verified: false` -> DENIED (`isVerifiedUser()`).
+3. **Bypassed Rate Limit (missing batch write)**: `create /scores/{id}` without updating `/rateLimits/{uid}` -> DENIED (`getAfter().data.lastScoreAt == request.time`).
+4. **Rapid Score Spam (< 20s)**: second `create /scores/{id}` within 20s -> DENIED (`request.time >= existing().lastScoreAt + duration.value(20, 's')`).
+5. **Rapid Report Spam (< 30s)**: second `create /reports/{id}` within 30s -> DENIED (`request.time >= existing().lastReportAt + duration.value(30, 's')`).
+6. **Spoofed Past/Future Daily `dateKey`**: `mode: 'daily', dateKey: '2025-01-01'` -> DENIED (`incoming().dateKey == jstDateKey(request.time)`).
+7. **Tampered Score vs Combo**: `score: 5000, maxCombo: 0` or `accuracy: 80, maxCombo: 0` -> DENIED (`isValidScore`).
+8. **Shadow Field Injection**: `{ ...validScore, isAdmin: true }` -> DENIED (`hasOnly`).
+9. **Spoofed Owner/Reporter UID**: `ownerUid: 'other-uid'` -> DENIED (`== request.auth.uid`).
+10. **RateLimit Cross-User Read/Write**: reading/updating `/rateLimits/{otherUid}` -> DENIED.
+11. **Admin Email Case / Unverified Spoof**: `email_verified: false` with admin email -> DENIED.
+12. **Terminal Report Re-open**: admin flipping `'resolved'` back to `'open'` -> DENIED.

@@ -129,6 +129,7 @@ const iNotes = colIdx('disposal_notes');
 const iSourceUrl = colIdx('source_url');
 const iSourceUpdated = colIdx('source_updated');
 const iCheckedDate = colIdx('checked_date');
+const iHint = header.indexOf('hint');
 
 const csvItems = rawRows.slice(1).map((r) => ({
   municipality: (r[iMunicipality] ?? '').trim(),
@@ -138,6 +139,7 @@ const csvItems = rawRows.slice(1).map((r) => ({
   sourceUrl: (r[iSourceUrl] ?? '').trim(),
   sourceUpdated: (r[iSourceUpdated] ?? '').trim(),
   checkedDate: (r[iCheckedDate] ?? '').trim(),
+  hint: iHint >= 0 ? (r[iHint] ?? '').trim() : '',
 }));
 
 const firstRow = csvItems[0];
@@ -145,6 +147,10 @@ let tsSource = fs.readFileSync(tsPath, 'utf8');
 
 const metaBlock = extractJsonBlock(tsSource, 'export const SHIBUYA_META = {');
 const allItemsBlock = extractJsonBlock(tsSource, 'export const SHIBUYA_ALL_ITEMS: ShibuyaCatalogItem[] = [');
+const hasHintsBlock = tsSource.includes('export const SHIBUYA_ITEM_HINTS: Record<string, string> = {');
+const hintsBlock = hasHintsBlock
+  ? extractJsonBlock(tsSource, 'export const SHIBUYA_ITEM_HINTS: Record<string, string> = {')
+  : null;
 
 const existingItems = allItemsBlock.value;
 const existingByOfficial = new Map();
@@ -216,15 +222,36 @@ for (const item of existingItems) {
   }
 }
 
-if (metaDiffs.length === 0 && diffs.length === 0) {
-  console.log(`OK: shibuyaData.ts は CSV (${csvItems.length}件) と一致しています。`);
+const nextHints = {};
+if (iHint >= 0) {
+  for (const row of csvItems) {
+    if (row.hint) nextHints[row.name] = row.hint;
+  }
+}
+const hintDiffs = [];
+if (hintsBlock && iHint >= 0) {
+  const prevHints = hintsBlock.value;
+  const allHintKeys = new Set([...Object.keys(prevHints), ...Object.keys(nextHints)]);
+  for (const k of allHintKeys) {
+    const a = (prevHints[k] ?? '').trim();
+    const b = (nextHints[k] ?? '').trim();
+    if (a !== b) {
+      hintDiffs.push(`~ ヒント: ${k} ("${a}" -> "${b}")`);
+    }
+  }
+}
+
+if (metaDiffs.length === 0 && diffs.length === 0 && hintDiffs.length === 0) {
+  console.log(`OK: shibuyaData.ts は CSV (${csvItems.length}件, ヒント ${Object.keys(nextHints).length}件) と一致しています。`);
   process.exit(0);
 }
 
-console.log(`差分を検出しました (meta: ${metaDiffs.length}件, items: ${diffs.length}件):`);
+console.log(`差分を検出しました (meta: ${metaDiffs.length}件, items: ${diffs.length}件, hints: ${hintDiffs.length}件):`);
 for (const d of metaDiffs) console.log(`  [meta] ${d}`);
 for (const d of diffs.slice(0, 40)) console.log(`  ${d}`);
 if (diffs.length > 40) console.log(`  ... 他 ${diffs.length - 40}件`);
+for (const d of hintDiffs.slice(0, 40)) console.log(`  ${d}`);
+if (hintDiffs.length > 40) console.log(`  ... ヒント他 ${hintDiffs.length - 40}件`);
 
 if (!writeMode) {
   console.log('\n反映するには: npm run data:sync');
@@ -243,11 +270,21 @@ const nextMeta = {
 // Replace from the end of the file backward so character indices stay valid
 const formattedItems = JSON.stringify(mergedItems, null, 2);
 const formattedMeta = JSON.stringify(nextMeta, null, 2);
+const formattedHints = JSON.stringify(nextHints, null, 2);
 
+if (hintsBlock && iHint >= 0) {
+  const freshHintsBlock = extractJsonBlock(tsSource, 'export const SHIBUYA_ITEM_HINTS: Record<string, string> = {');
+  tsSource =
+    tsSource.slice(0, freshHintsBlock.start) +
+    formattedHints +
+    tsSource.slice(freshHintsBlock.end);
+}
+
+const freshItemsBlock = extractJsonBlock(tsSource, 'export const SHIBUYA_ALL_ITEMS: ShibuyaCatalogItem[] = [');
 tsSource =
-  tsSource.slice(0, allItemsBlock.start) +
+  tsSource.slice(0, freshItemsBlock.start) +
   formattedItems +
-  tsSource.slice(allItemsBlock.end);
+  tsSource.slice(freshItemsBlock.end);
 
 const freshMetaBlock = extractJsonBlock(tsSource, 'export const SHIBUYA_META = {');
 tsSource =
@@ -256,5 +293,5 @@ tsSource =
   tsSource.slice(freshMetaBlock.end);
 
 fs.writeFileSync(tsPath, tsSource, 'utf8');
-console.log(`\n更新完了: SHIBUYA_META / SHIBUYA_ALL_ITEMS を ${mergedItems.length}件 で同期しました。`);
+console.log(`\n更新完了: SHIBUYA_META / SHIBUYA_ALL_ITEMS (${mergedItems.length}件) / SHIBUYA_ITEM_HINTS (${Object.keys(nextHints).length}件) を同期しました。`);
 console.log('※ SHIBUYA_TRASH_KINDS / SHIBUYA_HARD_TRASH_KINDS の3Dモデル割当は保持しています。追加・変更品目は必要に応じて調整してください。');

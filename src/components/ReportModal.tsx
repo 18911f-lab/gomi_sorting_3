@@ -101,8 +101,11 @@ function formatFriendlyError(err: unknown): string {
   if (raw.includes('offline') || raw.includes('Failed to fetch')) {
     return '通信エラーが発生しました。接続をご確認のうえ、もう一度お試しください。';
   }
+  if (raw.includes('Googleログインが必要')) {
+    return raw;
+  }
   if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
-    return '送信が許可されませんでした。入力内容を確認するか、コピー・GitHub Issueをご利用ください。';
+    return '送信が許可されませんでした。連投制限（30秒）やログイン状態をご確認のうえ、もう一度お試しください。';
   }
   return '送信に失敗しました。時間をおいて試すか、コピー・GitHub Issueをご利用ください。';
 }
@@ -168,6 +171,7 @@ export function ReportModal({
   }, [rateLimit.cooldownRemainingSec]);
 
   const isAdmin = isAdminUser(user);
+  const isVerifiedSignedIn = Boolean(user && user.emailVerified);
   const kindInfo = KIND_META.find((k) => k.id === kind) ?? KIND_META[0];
   const trimmedMsg = message.trim();
   const trimmedItem = itemName.trim();
@@ -176,6 +180,7 @@ export function ReportModal({
     rateLimit.lastMessage !== '' &&
     trimmedMsg === rateLimit.lastMessage;
   const canSubmit =
+    isVerifiedSignedIn &&
     trimmedMsg.length >= REPORT_MESSAGE_MIN_LEN &&
     /\S/.test(trimmedMsg) &&
     submitState !== 'sending' &&
@@ -396,7 +401,7 @@ export function ReportModal({
             <MessageSquareWarning className="w-5 h-5 text-amber-300 shrink-0" aria-hidden="true" />
             <div>
               <h2 className="text-base font-black text-white leading-tight">報告フォーム</h2>
-              <p className="text-[11px] font-bold text-slate-400">ログイン不要・そのまま送信できます</p>
+              <p className="text-[11px] font-bold text-slate-400">送信はGoogleログイン必須（コピー・Issueは不要）</p>
             </div>
           </div>
           <button
@@ -519,28 +524,40 @@ export function ReportModal({
 
         {/* Primary submit + secondary fallback actions */}
         <div className="mt-4 space-y-2">
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={handleSubmit}
-            className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-0.5 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-[0_4px_0_#92400e] cursor-pointer transition-all"
-          >
-            {submitState === 'sending' ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                送信中...
-              </>
-            ) : rateLimit.dailyLimitReached ? (
-              <>本日の送信上限（{REPORT_DAILY_LIMIT}件）に達しました</>
-            ) : rateLimit.cooldownRemainingSec > 0 ? (
-              <>あと {rateLimit.cooldownRemainingSec} 秒で送信できます</>
-            ) : (
-              <>
-                <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
-                作者に送信する
-              </>
-            )}
-          </button>
+          {!isVerifiedSignedIn ? (
+            <button
+              type="button"
+              disabled={!authReady}
+              onClick={() => void handleAdminSignIn()}
+              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-[0_4px_0_#92400e] cursor-pointer transition-all"
+            >
+              <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Googleでログインして作者に送信
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canSubmit}
+              onClick={handleSubmit}
+              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-0.5 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-[0_4px_0_#92400e] cursor-pointer transition-all"
+            >
+              {submitState === 'sending' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                  送信中...
+                </>
+              ) : rateLimit.dailyLimitReached ? (
+                <>本日の送信上限（{REPORT_DAILY_LIMIT}件）に達しました</>
+              ) : rateLimit.cooldownRemainingSec > 0 ? (
+                <>あと {rateLimit.cooldownRemainingSec} 秒で送信できます</>
+              ) : (
+                <>
+                  <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  作者に送信する
+                </>
+              )}
+            </button>
+          )}
 
           <div className="grid grid-cols-2 gap-2 pt-0.5">
             <button

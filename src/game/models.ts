@@ -56,10 +56,16 @@ export interface HoopRig {
   netWave: number;
 }
 
+export interface GoldAuraRig {
+  group: THREE.Group;
+  update: (elapsed: number, phase: number, dt: number) => void;
+}
+
 export interface TrashVisual {
   group: THREE.Group;
   spinTarget: THREE.Object3D;
   halo: THREE.Mesh | null;
+  goldAura: GoldAuraRig | null;
 }
 
 export interface ArenaBundle {
@@ -2507,9 +2513,261 @@ function buildShoppingBagMesh(
   return g;
 }
 
+const _goldTmpPos = new THREE.Vector3();
+const _goldTmpBox = new THREE.Box3();
+const _goldTmpSize = new THREE.Vector3();
+
+let _goldHaloGeo: THREE.TorusGeometry | null = null;
+let _goldWaveRingGeo: THREE.TorusGeometry | null = null;
+let _goldSparkGeo: THREE.OctahedronGeometry | null = null;
+
+function createGoldSheenMaterial(): THREE.ShaderMaterial {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uPhase: { value: 0.2 },
+      uOriginY: { value: 0.0 },
+      uSpanY: { value: 1.0 },
+      uGoldEdge: { value: new THREE.Color(0xd48e16) },
+      uGoldSheen: { value: new THREE.Color(0xf0b830) },
+    },
+    vertexShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      varying float vWorldY;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldY = worldPos.y;
+        vec4 mvPos = viewMatrix * worldPos;
+        vViewPos = -mvPos.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uPhase;
+      uniform float uOriginY;
+      uniform float uSpanY;
+      uniform vec3 uGoldEdge;
+      uniform vec3 uGoldSheen;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      varying float vWorldY;
+      void main() {
+        vec3 N = normalize(vNormalView);
+        vec3 V = normalize(vViewPos);
+        float ndv = max(dot(N, V), 0.0);
+
+        // Warm burnished-gold edge sheen hugging contours without obscuring real colors
+        float fresnel = pow(1.0 - ndv, 2.8);
+        float rim = smoothstep(0.22, 0.94, fresnel) * 0.44;
+
+        // Silky upward-sweeping specular luster band (active 0..0.62 of cycle, calm pause 0.62..1.0)
+        float sweepActive = step(uPhase, 0.62);
+        float sweepT = clamp(uPhase / 0.62, 0.0, 1.0);
+        float h = clamp((vWorldY - uOriginY) / max(0.32, uSpanY), 0.0, 1.0);
+        float bandPos = mix(-0.18, 1.18, sweepT);
+        float bandDist = (h + N.x * 0.08 - bandPos) * 5.6;
+        float band = exp(-bandDist * bandDist) * sweepActive;
+        float sweepEnv = smoothstep(0.0, 0.14, sweepT) * (1.0 - smoothstep(0.84, 1.0, sweepT));
+        band *= sweepEnv;
+
+        float spec = band * (0.28 + 0.34 * smoothstep(0.15, 0.9, ndv) + 0.24 * fresnel);
+
+        vec3 col = uGoldEdge * rim + uGoldSheen * spec;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  return mat;
+}
+
+function attachGoldAura(
+  parent: THREE.Group,
+  spinTarget: THREE.Object3D,
+  useRichSheen: boolean,
+  skipSheenOverlay = false,
+): { halo: THREE.Mesh; goldAura: GoldAuraRig } {
+  if (!_goldHaloGeo) _goldHaloGeo = new THREE.TorusGeometry(0.68, 0.042, 10, 36);
+  if (!_goldWaveRingGeo) _goldWaveRingGeo = new THREE.TorusGeometry(0.55, 0.013, 6, 32);
+  if (!_goldSparkGeo) _goldSparkGeo = new THREE.OctahedronGeometry(0.042, 0);
+
+  // Measure unrotated item bounds once for a continuous bottom->top luster sweep
+  spinTarget.updateMatrixWorld(true);
+  _goldTmpBox.setFromObject(spinTarget);
+  const localBottomY = Number.isFinite(_goldTmpBox.min.y) ? _goldTmpBox.min.y : 0;
+  _goldTmpBox.getSize(_goldTmpSize);
+  const localSpanY = Math.max(0.45, _goldTmpSize.y);
+
+  // Surface-hugging metallic golden luster pass (WebGL only; SoftwareRenderer ignores ShaderMaterial)
+  let sheenMat: THREE.ShaderMaterial | null = null;
+  const softEmissiveMats: Array<{ mat: THREE.MeshStandardMaterial; baseColor: THREE.Color; baseIntensity: number }> = [];
+  const goldWarmHex = new THREE.Color(0xc88412);
+
+  if (useRichSheen && !skipSheenOverlay) {
+    sheenMat = createGoldSheenMaterial();
+    const targetMeshes: THREE.Mesh[] = [];
+    spinTarget.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        const m = mesh.material;
+        // Skip transparent alpha-cutout decals/cards so we never draw boxy rectangles over flat labels
+        if (m instanceof THREE.MeshStandardMaterial && !(m.alphaTest > 0)) {
+          targetMeshes.push(mesh);
+        }
+      }
+    });
+    for (const mesh of targetMeshes) {
+      const overlay = new THREE.Mesh(mesh.geometry, sheenMat);
+      overlay.position.set(0, 0, 0);
+      overlay.rotation.set(0, 0, 0);
+      overlay.scale.set(1, 1, 1);
+      overlay.renderOrder = 2;
+      mesh.add(overlay);
+    }
+  } else {
+    // Fallback for Software3DRenderer / sprite cards: subtle warm golden emissive shimmer on existing materials
+    spinTarget.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = (obj as THREE.Mesh).material;
+        if (m instanceof THREE.MeshStandardMaterial && !(m.alphaTest > 0)) {
+          softEmissiveMats.push({
+            mat: m,
+            baseColor: m.emissive.clone(),
+            baseIntensity: m.emissiveIntensity,
+          });
+        }
+      }
+    });
+  }
+
+  const auraGroup = new THREE.Group();
+  parent.add(auraGroup);
+
+  // Prominent, refined 24K gold rim ring seated clearly at floor/pedestal level
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0xe8a91e,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const halo = new THREE.Mesh(_goldHaloGeo, haloMat);
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = 0.06;
+  auraGroup.add(halo);
+
+  // Single delicate rising golden wave ring synced with the surface luster sweep
+  const waveMat = new THREE.MeshBasicMaterial({
+    color: 0xe5a824,
+    transparent: true,
+    opacity: 0.56,
+    blending: THREE.NormalBlending,
+    depthWrite: false,
+  });
+  const waveRing = new THREE.Mesh(_goldWaveRingGeo, waveMat);
+  waveRing.rotation.x = Math.PI / 2;
+  waveRing.position.y = 0.1;
+  auraGroup.add(waveRing);
+
+  // Four dainty twinkling gold-leaf glint motes drifting softly upward
+  const sparkles: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    offset: number;
+    angle: number;
+    radius: number;
+    speed: number;
+    maxH: number;
+    baseScale: number;
+  }> = [];
+  const sparkCount = 4;
+  for (let i = 0; i < sparkCount; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xf0b82e : 0xc98816,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(_goldSparkGeo, mat);
+    auraGroup.add(mesh);
+    sparkles.push({
+      mesh,
+      mat,
+      offset: i / sparkCount,
+      angle: (i / sparkCount) * Math.PI * 2 + 0.4,
+      radius: 0.48 + (i % 2) * 0.12,
+      speed: 0.38 + (i % 2) * 0.1,
+      maxH: Math.min(1.25, localSpanY + 0.28),
+      baseScale: 0.72 + (i % 2) * 0.22,
+    });
+  }
+
+  const update = (elapsed: number, phase: number, dt: number) => {
+    // Calm ~2.6s luster cycle: smooth upward golden sheen followed by a restful gleam pause
+    const cyclePhase = (((elapsed * 0.38 + phase * 0.19) % 1) + 1) % 1;
+
+    if (sheenMat) {
+      parent.getWorldPosition(_goldTmpPos);
+      parent.getWorldScale(_goldTmpSize);
+      const scaleY = Math.max(0.25, Math.abs(_goldTmpSize.y));
+      sheenMat.uniforms.uPhase.value = cyclePhase;
+      sheenMat.uniforms.uOriginY.value = _goldTmpPos.y + localBottomY * scaleY;
+      sheenMat.uniforms.uSpanY.value = localSpanY * scaleY;
+    } else if (softEmissiveMats.length > 0) {
+      const pulse = cyclePhase < 0.62 ? Math.sin((cyclePhase / 0.62) * Math.PI) : 0;
+      const amt = 0.08 + pulse * 0.18;
+      for (const entry of softEmissiveMats) {
+        entry.mat.emissive.copy(entry.baseColor).lerp(goldWarmHex, 0.75);
+        entry.mat.emissiveIntensity = Math.max(entry.baseIntensity, amt);
+      }
+    }
+
+    if (!auraGroup.visible) return;
+
+    halo.rotation.z += dt * 1.1;
+    halo.scale.setScalar(1 + Math.sin(elapsed * 2.8 + phase) * 0.045);
+    haloMat.opacity = 0.86 + Math.sin(elapsed * 3.1 + phase) * 0.1;
+
+    if (cyclePhase <= 0.62) {
+      const t = cyclePhase / 0.62;
+      waveRing.visible = true;
+      waveRing.position.y = 0.05 + t * Math.min(1.15, localSpanY + 0.18);
+      waveRing.scale.setScalar(0.9 + t * 0.28);
+      waveMat.opacity = Math.sin(t * Math.PI) * 0.58;
+    } else {
+      waveRing.visible = false;
+    }
+
+    for (let i = 0; i < sparkles.length; i++) {
+      const s = sparkles[i];
+      const p = (((elapsed * s.speed + phase * 0.23 + s.offset) % 1) + 1) % 1;
+      const a = s.angle + elapsed * 0.75 + p * 0.9;
+      const r = s.radius + p * 0.08;
+      s.mesh.position.set(Math.cos(a) * r, 0.06 + p * s.maxH, Math.sin(a) * r);
+      const fade = Math.sin(p * Math.PI);
+      const twinkle = 0.65 + Math.max(0, Math.sin(elapsed * 7.5 + i * 2.4 + phase)) * 0.55;
+      s.mesh.scale.setScalar(Math.max(0.01, s.baseScale * fade * twinkle));
+      s.mesh.rotation.y += dt * 2.2;
+      s.mesh.rotation.x += dt * 1.5;
+      s.mat.opacity = Math.min(0.78, fade * 0.8);
+    }
+  };
+
+  // Seed initial pose so frame 0 shows the soft golden rim & mid-sweep sheen
+  update(0.32, 0, 0);
+
+  return { halo, goldAura: { group: auraGroup, update } };
+}
+
 export function createTrashModel(
   kindId: string,
-  gold: boolean,
+  isGold: boolean,
   castShadow: boolean,
   spriteUrl?: string | null,
 ): TrashVisual {
@@ -2517,6 +2775,9 @@ export function createTrashModel(
   const spinTarget = new THREE.Group();
   group.add(spinTarget);
 
+  // Keep golden items' real colors/textures intact for instant readability;
+  // convey "Golden" through the rising golden aura effect instead of flat gold coating.
+  const gold = false;
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     emissive: 0xd97706,
@@ -2528,7 +2789,7 @@ export function createTrashModel(
   // Optional unified 2D sprite/card mode (for future custom illustrated assets)
   if (spriteUrl) {
     const tex = getTrashSpriteTexture(spriteUrl);
-    const frameMat = gold
+    const frameMat = isGold
       ? goldMat
       : new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.98, 0.06), frameMat);
@@ -2550,16 +2811,13 @@ export function createTrashModel(
     spinTarget.add(cardF, cardB);
 
     let halo: THREE.Mesh | null = null;
-    if (gold) {
-      halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.72, 0.055, 8, 28),
-        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92 }),
-      );
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = 0.12;
-      group.add(halo);
+    let goldAura: GoldAuraRig | null = null;
+    if (isGold) {
+      const aura = attachGoldAura(group, spinTarget, castShadow, true);
+      halo = aura.halo;
+      goldAura = aura.goldAura;
     }
-    return { group, spinTarget, halo };
+    return { group, spinTarget, halo, goldAura };
   }
 
   const makeMat = (color: number, roughness = 0.65, metalness = 0.0, extra?: THREE.MeshStandardMaterialParameters) =>
@@ -5281,17 +5539,14 @@ export function createTrashModel(
   }
 
   let halo: THREE.Mesh | null = null;
-  if (gold) {
-    halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.72, 0.055, 8, 28),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92 }),
-    );
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 0.12;
-    group.add(halo);
+  let goldAura: GoldAuraRig | null = null;
+  if (isGold) {
+    const aura = attachGoldAura(group, spinTarget, castShadow, false);
+    halo = aura.halo;
+    goldAura = aura.goldAura;
   }
 
-  return { group, spinTarget, halo };
+  return { group, spinTarget, halo, goldAura };
 }
 
 export function createArena(

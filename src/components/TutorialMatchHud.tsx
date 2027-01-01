@@ -31,11 +31,11 @@ export function TutorialMatchHud({ steps, autoPickup, onSkipToDojo }: TutorialMa
   const allDone = items.every((it) => it.done);
 
   return (
-    <div
-      className="fixed left-3 sm:left-5 z-20 w-[205px] sm:w-[235px] pointer-events-none"
-      style={{ top: 'calc(76px + env(safe-area-inset-top, 0px))' }}
-    >
-      <div className="rounded-xl border border-amber-300/55 bg-[#07131f]/88 backdrop-blur-sm p-2.5 shadow-xl space-y-1.5">
+    <div className="mt-2 w-[196px] sm:w-[228px] pointer-events-none">
+      <div
+        data-tutorial-tour="checklist"
+        className="rounded-xl border border-amber-300/55 bg-[#07131f]/88 backdrop-blur-sm p-2.5 shadow-xl space-y-1.5"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-300 tracking-wide">
             <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

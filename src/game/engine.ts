@@ -29,7 +29,8 @@ import {
   TrashVisual,
 } from './models';
 import { createPracticeCorridor, PracticeCorridorBundle } from './practiceCorridor';
-import { rollTrashSize, type TrashSizeInfo } from './sizeRules';
+import { getShibuyaItemHint } from './shibuyaData';
+import { has30cmBulkyRule, rollTrashSize, type TrashSizeInfo } from './sizeRules';
 import { createShadowTexture } from './textures';
 import { resolveTrashAsset } from './trashAssets';
 import { Software3DRenderer } from './softwareRenderer';
@@ -120,6 +121,10 @@ const _ndc = new THREE.Vector2();
 const NYAN_COLORS = [0xff1e4d, 0xff9900, 0xffe600, 0x33ff57, 0x00b4ff, 0x9b5cff];
 const NYAN_SEGMENTS = 16;
 const PRACTICE_CATS: TrashCategory[] = ['burn', 'res', 'nonburn', 'other'];
+// Two-stage analysis pacing: size first (0.85s), then sorting category after 2x longer (1.70s -> 2.55s total)
+const SIZE_MEASURE_SEC = 0.85;
+const SORT_SCAN_DURATION_SEC = SIZE_MEASURE_SEC * 2;
+const SORT_SCAN_TOTAL_SEC = SIZE_MEASURE_SEC + SORT_SCAN_DURATION_SEC;
 
 function probeWebGL(): { available: boolean; isSoftware: boolean } {
   try {
@@ -647,7 +652,7 @@ export class TrashDunkEngine {
     if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'finished') {
         e.preventDefault();
-        this.startGame(this.mode);
+        this.restartCurrentMode();
         return;
       }
     }
@@ -760,7 +765,7 @@ export class TrashDunkEngine {
       } else if (this.phase === 'finished' && !fromButton) {
         e.preventDefault();
         if (performance.now() - this.finishedAt >= 650) {
-          this.startGame(this.mode);
+          this.restartCurrentMode();
         }
       } else if (this.phase === 'playing' && e.code === 'Space') {
         this.triggerAction();
@@ -900,6 +905,17 @@ export class TrashDunkEngine {
     this.tutorialActive = false;
     this.startGame('practice', { preserveRevenge: true });
     return true;
+  }
+
+  public restartCurrentMode() {
+    if (this.tutorialActive) {
+      this.startTutorialMatch();
+      return;
+    }
+    if (this.revengeActive) {
+      if (this.startRevengeDojo()) return;
+    }
+    this.startGame(this.mode);
   }
 
   public startGame(mode?: GameMode, options?: { preserveRevenge?: boolean; preserveTutorial?: boolean }) {
@@ -1049,7 +1065,6 @@ export class TrashDunkEngine {
       this.spawnInitialTrash();
       if (this.tutorialActive) {
         this.showBanner('TUTORIAL · 45秒', 2.0);
-        this.showCallout('3連続ダンクでFEVER体験！', '#fde047');
       } else {
         this.showBanner('TIP OFF!', 1.8);
         this.showCallout('TIP OFF!', '#fbbf24');
@@ -1313,7 +1328,7 @@ export class TrashDunkEngine {
 
     if (!this.held && this.near) {
       const entity = this.near;
-      const scanned = this.scanTime >= 0.45;
+      const scanned = this.scanTime >= SORT_SCAN_TOTAL_SEC;
       const idx = this.trashes.indexOf(entity);
       if (idx >= 0) this.trashes.splice(idx, 1);
 
@@ -1323,7 +1338,11 @@ export class TrashDunkEngine {
       entity.visual.group.position.set(0, -0.35, 0);
       const holdScale = 0.88 * Math.max(0.82, Math.min(1.16, entity.sizeInfo.visualScale));
       entity.visual.group.scale.setScalar(holdScale);
-      if (entity.visual.halo) entity.visual.halo.visible = false;
+      if (entity.visual.goldAura) {
+        entity.visual.goldAura.group.visible = false;
+      } else if (entity.visual.halo) {
+        entity.visual.halo.visible = false;
+      }
       this.cat.holdAnchor.add(entity.visual.group);
 
       this.squashY = 0.78;
@@ -1409,6 +1428,9 @@ export class TrashDunkEngine {
     excludeName?: string,
   ): { kind: TrashKind; sizeInfo: TrashSizeInfo; gold: boolean; visual: TrashVisual } {
     let kind: TrashKind;
+    let sizeOpts: { allowBulkyOverride: boolean; forceBulky?: boolean; forceNonBulky?: boolean } = {
+      allowBulkyOverride: true,
+    };
     if (this.revengeActive && this.revengeQueueIds.size > 0) {
       const queuePool = HARD_TRASH_KINDS.filter((k) => this.revengeQueueIds.has(k.id));
       const fresh = excludeName ? queuePool.filter((k) => k.name !== excludeName) : queuePool;
@@ -1417,10 +1439,15 @@ export class TrashDunkEngine {
     } else {
       const categories: TrashCategory[] = ['burn', 'res', 'nonburn', 'other'];
       const targetCat = categories[Math.floor(Math.random() * categories.length)];
-      const pool = HARD_TRASH_KINDS.filter((k) => k.category === targetCat && k.name !== excludeName);
+      const pool =
+        targetCat === 'other'
+          ? HARD_TRASH_KINDS.filter(
+              (k) => (k.category === 'other' || has30cmBulkyRule(k)) && k.name !== excludeName,
+            )
+          : HARD_TRASH_KINDS.filter((k) => k.category === targetCat && k.name !== excludeName);
       kind = pool[Math.floor(Math.random() * pool.length)] ?? HARD_TRASH_KINDS[0];
     }
-    const sizeInfo = rollTrashSize(kind, { allowBulkyOverride: true });
+    const sizeInfo = rollTrashSize(kind, sizeOpts);
     const gold = Math.random() < MODE_CONFIGS.practice.goldChance;
     const asset = resolveTrashAsset(kind);
     const visual = createTrashModel(asset.modelId, gold, !this.isSoftwareGl, asset.spriteUrl);
@@ -1716,34 +1743,47 @@ export class TrashDunkEngine {
   private spawnInitialTrash() {
     const count = MODE_CONFIGS[this.mode].spawnCount;
     for (let i = 0; i < count; i++) {
-      this.spawnTrash();
+      if (this.tutorialActive && i === 0) {
+        this.spawnTrash({ forceGold: true, fixedPos: { x: 0, z: 2.2 } });
+      } else {
+        this.spawnTrash();
+      }
     }
   }
 
-  private spawnTrash() {
+  private spawnTrash(options?: { forceGold?: boolean; fixedPos?: { x: number; z: number } }) {
     const cfg = MODE_CONFIGS[this.mode];
     const wide = cfg.hoopCount === 4;
     const categories = this.getActiveCategories();
+    const allowBulkyOverride = categories.includes('other');
 
-    // Keep categories balanced across the active hoops
+    // Keep effective categories (after 30cm bulky rule) balanced across the active hoops
     const counts = categories.map((cat) => ({
       cat,
-      n: this.trashes.filter((t) => t.kind.category === cat).length,
+      n: this.trashes.filter((t) => t.sizeInfo.effectiveCategory === cat).length,
     }));
     const minCount = Math.min(...counts.map((c) => c.n));
     const leastCats = counts.filter((c) => c.n === minCount).map((c) => c.cat);
     const targetCat = leastCats[Math.floor(Math.random() * leastCats.length)];
 
     const catalog = wide || this.mode === 'daily' ? HARD_TRASH_KINDS : TRASH_KINDS;
-    const pool = catalog.filter((k) => k.category === targetCat);
+    const pool =
+      targetCat === 'other' && allowBulkyOverride
+        ? catalog.filter((k) => k.category === 'other' || has30cmBulkyRule(k))
+        : catalog.filter((k) => k.category === targetCat);
     const activeNames = new Set(this.trashes.map((t) => t.kind.name));
     const freshPool = pool.filter((k) => !activeNames.has(k.name));
     const pickPool = freshPool.length > 0 ? freshPool : pool;
     const kind = pickPool[Math.floor(Math.random() * pickPool.length)];
+    const isRule30 = has30cmBulkyRule(kind);
+    const hasBothCategories = allowBulkyOverride && categories.includes(kind.category);
     const sizeInfo = rollTrashSize(kind, {
-      allowBulkyOverride: wide || (this.mode === 'daily' && categories.includes('other')),
+      allowBulkyOverride,
+      // When both 粗大 and the item's <=30cm category are active, let the random roll decide.
+      // Only force bulky if the base category has no goal in this rule (e.g., Daily with ['res', 'other'] picking アイロン).
+      forceBulky: targetCat === 'other' && allowBulkyOverride && isRule30 && !hasBothCategories,
     });
-    const gold = Math.random() < cfg.goldChance;
+    const gold = options?.forceGold ? true : Math.random() < cfg.goldChance;
     const asset = resolveTrashAsset(kind);
     const visual = createTrashModel(asset.modelId, gold, !this.isSoftwareGl, asset.spriteUrl);
     visual.group.scale.setScalar(sizeInfo.visualScale);
@@ -1752,21 +1792,23 @@ export class TrashDunkEngine {
     const isPractice = this.mode === 'practice';
     const spanX = isPractice ? 22 : wide ? 33 : 21;
     const halfX = isPractice ? 11 : wide ? 16.5 : 10.5;
-    let x = 0;
-    let z = 0;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      x = Math.random() * spanX - halfX;
-      // In Practice Mode, cluster all trash inside the front "pickup room"
-      z = isPractice ? 2.2 + Math.random() * 10.2 : Math.random() * 21 - 8.5;
-      if (Math.hypot(x - this.catPos.x, z - this.catPos.z) < 2.6) continue;
-      let tooClose = false;
-      for (const other of this.trashes) {
-        if (Math.hypot(x - other.x, z - other.z) < 2.15) {
-          tooClose = true;
-          break;
+    let x = options?.fixedPos?.x ?? 0;
+    let z = options?.fixedPos?.z ?? 0;
+    if (!options?.fixedPos) {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        x = Math.random() * spanX - halfX;
+        // In Practice Mode, cluster all trash inside the front "pickup room"
+        z = isPractice ? 2.2 + Math.random() * 10.2 : Math.random() * 21 - 8.5;
+        if (Math.hypot(x - this.catPos.x, z - this.catPos.z) < 2.6) continue;
+        let tooClose = false;
+        for (const other of this.trashes) {
+          if (Math.hypot(x - other.x, z - other.z) < 2.15) {
+            tooClose = true;
+            break;
+          }
         }
+        if (!tooClose) break;
       }
-      if (!tooClose) break;
     }
 
     visual.group.position.set(x, 0, z);
@@ -2336,7 +2378,11 @@ export class TrashDunkEngine {
       entity.z = dropZ;
       entity.visual.group.scale.setScalar(entity.sizeInfo.visualScale);
       entity.visual.group.position.set(dropX, 0, dropZ);
-      if (entity.visual.halo) entity.visual.halo.visible = true;
+      if (entity.visual.goldAura) {
+        entity.visual.goldAura.group.visible = true;
+      } else if (entity.visual.halo) {
+        entity.visual.halo.visible = true;
+      }
       entity.shadow.position.set(dropX, 0.02, dropZ);
       entity.shadow.visible = true;
       this.scene.add(entity.visual.group);
@@ -2575,8 +2621,8 @@ export class TrashDunkEngine {
       if (this.calloutTimer === 0) this.lastCallout = null;
     }
 
-    // Timer ticks smoothly in real time OR in bullet-time slow-mo during a dunk (disabled in Practice Mode!)
-    if (this.phase === 'playing' && this.mode !== 'practice') {
+    // Timer ticks smoothly in real time OR in bullet-time slow-mo during a dunk (paused in Practice Mode or while a modal/guide is open)
+    if (this.phase === 'playing' && this.mode !== 'practice' && !this.inputBlocked) {
       this.timeLeft = Math.max(0, this.timeLeft - simDt);
       const whole = Math.ceil(this.timeLeft);
       if (whole < this.lastWholeSec) {
@@ -2645,7 +2691,9 @@ export class TrashDunkEngine {
         this.practiceCurrentItem.visual.spinTarget.rotation.y += dt * 1.15;
         this.practiceCurrentItem.visual.group.position.y =
           this.corridor.frontPedestalPos.y + Math.sin(this.elapsed * 2.8) * 0.12;
-        if (this.practiceCurrentItem.visual.halo) {
+        if (this.practiceCurrentItem.visual.goldAura) {
+          this.practiceCurrentItem.visual.goldAura.update(this.elapsed, 0, dt);
+        } else if (this.practiceCurrentItem.visual.halo) {
           this.practiceCurrentItem.visual.halo.rotation.z += dt * 2.6;
         }
       }
@@ -2653,6 +2701,7 @@ export class TrashDunkEngine {
         this.practiceNextItem.visual.spinTarget.rotation.y += dt * 0.9;
         this.practiceNextItem.visual.group.position.y =
           this.corridor.backPedestalPos.y + Math.sin(this.elapsed * 2.4 + 1.1) * 0.12;
+        this.practiceNextItem.visual.goldAura?.update(this.elapsed, 1.3, dt);
       }
       const resCorrect = this.practiceStage === 'result' ? this.practiceResult?.correct ?? null : null;
       const resWrong =
@@ -3448,14 +3497,17 @@ export class TrashDunkEngine {
     for (const t of this.trashes) {
       t.visual.spinTarget.rotation.y += t.rotSpeed * dt;
       t.visual.group.position.y = Math.sin(this.elapsed * 2.8 + t.bobPhase) * 0.09;
-      if (t.visual.halo) {
+      if (t.visual.goldAura) {
+        t.visual.goldAura.update(this.elapsed, t.bobPhase, dt);
+      } else if (t.visual.halo) {
         t.visual.halo.rotation.z += dt * 2.5;
         t.visual.halo.scale.setScalar(1 + Math.sin(this.elapsed * 6 + t.bobPhase) * 0.12);
       }
     }
+    this.held?.entity.visual.goldAura?.update(this.elapsed, this.held.entity.bobPhase, dt);
 
-    // Nearest trash scanning & optional mobile auto-pickup
-    if (this.autoPickupCooldown > 0) {
+    // Nearest trash scanning & optional mobile auto-pickup (paused while a modal/guide is open)
+    if (this.autoPickupCooldown > 0 && !this.inputBlocked) {
       this.autoPickupCooldown = Math.max(0, this.autoPickupCooldown - dt);
     }
     this.near = null;
@@ -3472,38 +3524,46 @@ export class TrashDunkEngine {
       }
     }
 
-    if (
-      this.autoPickup &&
-      !this.held &&
-      this.near &&
-      !this.dunk &&
-      this.autoPickupCooldown <= 0 &&
-      this.phase === 'playing' &&
-      nearestDist < 2.25 &&
-      (this.mode !== 'practice' || this.practiceStage === 'pickup')
-    ) {
-      this.triggerAction();
-    } else if (this.near !== this.lastNear) {
-      this.lastNear = this.near;
-      this.scanTime = 0;
-      this.scanTickTimer = 0;
-      this.scanLockPlayed = false;
-    } else if (this.near) {
-      this.scanTime += dt;
-      if (this.scanTime < 0.45) {
-        this.scanTickTimer -= dt;
-        if (this.scanTickTimer <= 0) {
-          this.audio.playScanTick();
-          this.scanTickTimer = 0.13;
+    if (!this.inputBlocked) {
+      if (
+        this.autoPickup &&
+        !this.held &&
+        this.near &&
+        !this.dunk &&
+        this.autoPickupCooldown <= 0 &&
+        this.phase === 'playing' &&
+        nearestDist < 2.25 &&
+        (this.mode !== 'practice' || this.practiceStage === 'pickup')
+      ) {
+        this.triggerAction();
+      } else if (this.near !== this.lastNear) {
+        this.lastNear = this.near;
+        this.scanTime = 0;
+        this.scanTickTimer = 0;
+        this.scanLockPlayed = false;
+      } else if (this.near) {
+        this.scanTime += dt;
+        if (this.scanTime < SORT_SCAN_TOTAL_SEC) {
+          this.scanTickTimer -= dt;
+          if (this.scanTickTimer <= 0) {
+            this.audio.playScanTick();
+            this.scanTickTimer = this.scanTime < SIZE_MEASURE_SEC ? 0.16 : 0.24;
+          }
+        } else if (!this.scanLockPlayed) {
+          this.scanLockPlayed = true;
+          this.audio.playScanLock();
+          this.triggerVibrate(12);
         }
-      } else if (!this.scanLockPlayed) {
-        this.scanLockPlayed = true;
-        this.audio.playScanLock();
-        this.triggerVibrate(12);
       }
-    }
-    if (this.held && this.phase === 'playing') {
-      this.held.measureTime = Math.min(2, this.held.measureTime + dt);
+      if (this.held && this.phase === 'playing') {
+        const prevTime = this.held.measureTime;
+        this.held.measureTime = Math.min(SORT_SCAN_TOTAL_SEC + 0.5, this.held.measureTime + dt);
+        if (!this.held.scanned && this.mode !== 'practice' && prevTime < SORT_SCAN_TOTAL_SEC && this.held.measureTime >= SORT_SCAN_TOTAL_SEC) {
+          this.held.scanned = true;
+          this.audio.playScanLock();
+          this.triggerVibrate(10);
+        }
+      }
     }
 
     // Hoop lock-on & predictive lead-dunk trajectory beads
@@ -3718,14 +3778,18 @@ export class TrashDunkEngine {
 
     let nearTrash: HudSnapshot['nearTrash'] = null;
     if (this.near) {
-      const progress = Math.min(1, this.scanTime / 0.45);
-      const measureProgress = Math.min(1, this.scanTime / 0.85);
+      const measureProgress = Math.min(1, this.scanTime / SIZE_MEASURE_SEC);
+      const progress =
+        this.scanTime <= SIZE_MEASURE_SEC
+          ? 0
+          : Math.min(1, (this.scanTime - SIZE_MEASURE_SEC) / SORT_SCAN_DURATION_SEC);
       nearTrash = {
         name: this.near.kind.name,
         category: this.near.sizeInfo.effectiveCategory,
         officialCategory: this.near.sizeInfo.officialCategory,
         shortDesc: this.near.sizeInfo.shortDesc,
         tip: this.near.sizeInfo.tip,
+        hint: getShibuyaItemHint(this.near.kind.name, this.near.kind.tip),
         gold: this.near.gold,
         progress,
         locked: progress >= 1,
@@ -3863,8 +3927,13 @@ export class TrashDunkEngine {
               officialCategory: this.practiceCurrentItem.sizeInfo.officialCategory,
               shortDesc: this.practiceCurrentItem.sizeInfo.shortDesc,
               tip: this.practiceCurrentItem.sizeInfo.tip,
+              hint: getShibuyaItemHint(
+                this.practiceCurrentItem.kind.name,
+                this.practiceCurrentItem.kind.tip,
+              ),
               gold: this.practiceCurrentItem.gold,
               scanned: false,
+              scanProgress: 0,
               sizeCm: this.practiceCurrentItem.sizeInfo.sizeCm,
               rulerMaxCm: this.practiceCurrentItem.sizeInfo.rulerMaxCm,
               measureProgress: Math.min(1, this.practiceQuizTime / 1.05),
@@ -3876,11 +3945,19 @@ export class TrashDunkEngine {
                 officialCategory: this.held.entity.sizeInfo.officialCategory,
                 shortDesc: this.held.entity.sizeInfo.shortDesc,
                 tip: this.held.entity.sizeInfo.tip,
+                hint: getShibuyaItemHint(
+                  this.held.entity.kind.name,
+                  this.held.entity.kind.tip,
+                ),
                 gold: this.held.entity.gold,
                 scanned: this.held.scanned,
+                scanProgress:
+                  this.held.measureTime <= SIZE_MEASURE_SEC
+                    ? 0
+                    : Math.min(1, (this.held.measureTime - SIZE_MEASURE_SEC) / SORT_SCAN_DURATION_SEC),
                 sizeCm: this.held.entity.sizeInfo.sizeCm,
                 rulerMaxCm: this.held.entity.sizeInfo.rulerMaxCm,
-                measureProgress: Math.min(1, this.held.measureTime / 0.85),
+                measureProgress: Math.min(1, this.held.measureTime / SIZE_MEASURE_SEC),
               }
             : null,
       nearTrash,

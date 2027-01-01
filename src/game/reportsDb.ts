@@ -2,14 +2,15 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
-  type Timestamp,
+  Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { readStorageJson, STORAGE_KEYS, writeStorageJson } from './storage';
@@ -118,13 +119,24 @@ export async function submitReportToFirestore(input: SubmitReportInput): Promise
     throw new Error(`内容は${REPORT_MESSAGE_MIN_LEN}文字以上で入力してください`);
   }
 
-  const rawUid = auth.currentUser?.uid ?? '';
-  const reporterUid = REPORT_UID_PATTERN.test(rawUid) && rawUid.length <= 128 ? rawUid : '';
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('報告の送信にはGoogleログインが必要です');
+  }
+  const rawUid = user.uid;
+  if (!REPORT_UID_PATTERN.test(rawUid) || rawUid.length === 0 || rawUid.length > 128) {
+    throw new Error('アカウント情報を確認できませんでした。ログインし直してください');
+  }
+  const reporterUid = rawUid;
 
   const reportId = makeReportId();
   const path = `reports/${reportId}`;
+  const rlRef = doc(db, 'rateLimits', reporterUid);
+  const sentinelTs = Timestamp.fromMillis(Date.UTC(2000, 0, 1));
   try {
-    await setDoc(doc(db, 'reports', reportId), {
+    const rlSnap = await getDoc(rlRef);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'reports', reportId), {
       kind,
       itemName,
       message,
@@ -133,6 +145,16 @@ export async function submitReportToFirestore(input: SubmitReportInput): Promise
       createdAt: serverTimestamp(),
       reporterUid,
     });
+    if (rlSnap.exists()) {
+      batch.update(rlRef, { lastReportAt: serverTimestamp() });
+    } else {
+      batch.set(rlRef, {
+        ownerUid: reporterUid,
+        lastScoreAt: sentinelTs,
+        lastReportAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
     return reportId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);

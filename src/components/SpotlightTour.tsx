@@ -61,6 +61,30 @@ export const DOJO_SPOTLIGHT_STEPS: SpotlightStep[] = [
   },
 ];
 
+export const TUTORIAL_MATCH_SPOTLIGHT_STEPS: SpotlightStep[] = [
+  {
+    selector: '[data-tutorial-tour="checklist"]',
+    title: 'お試し試合の流れ（45秒）',
+    body: '移動・ダッシュでゴミを拾い、奥のゴールへダンクしましょう。お試し中は3連続正解でFEVERを体験できます（本番は5連続）。',
+  },
+  {
+    selector: '[data-tutorial-tour="held"]',
+    title: 'サイズ計測とヒント解析（2段階）',
+    body: 'ゴミに近づくか持つと、まずサイズを計測し、続けてヒント解析が始まります。答えそのものは出ないので、見た目・サイズ・ヒントで判断しましょう。',
+  },
+  {
+    selector: '[data-tutorial-tour="gold"]',
+    title: '黄金ゴミは得点2倍＆+5秒！',
+    body: '足元の金の輪と光沢が目印の黄金ゴミを正しくダンクすると、得点2倍に加えて制限時間が+5秒されます。見かけたら優先して狙いましょう。',
+  },
+  {
+    selector: '[data-tutorial-tour="actions"]',
+    title: 'ダンク＆一時停止の設定',
+    body: 'ゴールへ近づくとロックオンされ、ダンクボタン（Space）でダンクシュートをかまします。一時停止から自動取得・バイブ・BGMの変更や、このガイドの見直しもできます。',
+    footnote: 'WASD/矢印 移動 · Shift ダッシュ · Space 拾う/ダンク · P 一時停止',
+  },
+];
+
 interface RectBox {
   top: number;
   left: number;

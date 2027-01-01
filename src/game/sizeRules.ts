@@ -72,7 +72,7 @@ function estimateBaseSizeRange(kind: TrashKind): [number, number] {
 
 export function rollTrashSize(
   kind: TrashKind,
-  opts: { allowBulkyOverride: boolean },
+  opts: { allowBulkyOverride: boolean; forceBulky?: boolean; forceNonBulky?: boolean },
 ): TrashSizeInfo {
   const hasRule = has30cmBulkyRule(kind);
   const strictOver = hasRule && isStrictOver30(kind);
@@ -86,12 +86,15 @@ export function rollTrashSize(
 
   if (hasRule) {
     refCm = 26;
-    if (opts.allowBulkyOverride && Math.random() < 0.48) {
+    const rollBulky =
+      opts.allowBulkyOverride &&
+      (opts.forceBulky ? true : opts.forceNonBulky ? false : Math.random() < 0.48);
+    if (rollBulky) {
       // Bulky roll (>=30cm or >30cm): include tricky close-call rolls like 30–34cm as well as clearly huge 38–48cm
       const minBulky = strictOver ? 31 : 30;
       sizeCm = Math.round(randRange(minBulky, 48));
     } else {
-      // Under 30cm roll: keep below threshold (include interesting 26–29cm close calls)
+      // Under/at 30cm roll: keep non-bulky (max 30cm for "30cm超", max 29cm for "30cm角以上")
       sizeCm = Math.round(randRange(14, strictOver ? 30 : 29));
     }
   } else {
